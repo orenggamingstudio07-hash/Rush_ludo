@@ -8,8 +8,8 @@ reused; this repository does not use JWTs for those sessions.
 
 - Java 21; MongoDB replica set/Atlas or a sharded deployment (transactions required);
   Redis; existing player and admin services.
-- Player: `npm run dev` in `client`. Open `/tournaments/`.
-- Backend: `./gradlew bootRun` in `server` with Java 21.
+- Player: `npm run dev` in `frontend`. Open `/tournaments/`.
+- Backend: `./gradlew bootRun` in `backend` with Java 21.
 - Admin: `npm run dev` in `admin`, plus the existing rounds server for admin login.
   The existing admin `admin_sessions` and `admin_accounts` must be in the same Mongo
   database as the game server. Admin APIs use their existing opaque Bearer sessions.

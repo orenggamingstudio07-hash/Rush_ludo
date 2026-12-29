@@ -12,7 +12,7 @@ import kotlin.random.Random
 /**
  * Dice bias settings. Tuned in code only, so online matches always behave like
  * the offline board. Keep the defaults in sync with the mirrored constants in
- * `client/app/components/ludo-shell.js`.
+ * `frontend/app/components/ludo-shell.js`.
  */
 data class BotDiceSettings(
     val botKillFavor2Player: Int = DEFAULT_BOT_KILL_FAVOR_PERCENT,

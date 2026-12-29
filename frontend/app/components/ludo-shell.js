@@ -922,7 +922,7 @@ function samplePathPositions(anchorPositions) {
 }
 
 // Dice bias for the offline board. The online server mirrors these in
-// server/src/main/kotlin/com/craft/ludo/gameplay/bot/BotDiceBias.kt, and
+// backend/src/main/kotlin/com/craft/ludo/gameplay/bot/BotDiceBias.kt, and
 // BotDiceBiasTests fails when the two sides drift apart. Change both together.
 const BOT_KILL_FAVOR_2P = 55;
 const USER_KILL_FAVOR_2P = 30;

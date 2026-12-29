@@ -1,4 +1,4 @@
-# Rush Ludo Client
+# Rush Ludo Frontend
 
 Next.js player frontend for Rush Ludo.
 

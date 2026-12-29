@@ -6,18 +6,18 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * The offline board in `client/app/components/ludo-shell.js` mirrors the dice
+ * The offline board in `frontend/app/components/ludo-shell.js` mirrors the dice
  * bias used by online matches. Nothing at runtime links the two, so this test
- * reads the client constants and fails when one side is tuned without the other.
+ * reads the frontend constants and fails when one side is tuned without the other.
  *
- * Skipped when the client is not checked out alongside the server.
+ * Skipped when the frontend is not checked out alongside the backend.
  */
 class BotDiceParityTests {
 
     private val clientSource: String? by lazy {
         listOf(
-            "../client/app/components/ludo-shell.js",
-            "client/app/components/ludo-shell.js",
+            "../frontend/app/components/ludo-shell.js",
+            "frontend/app/components/ludo-shell.js",
         ).map(::File).firstOrNull(File::isFile)?.readText()
     }
 

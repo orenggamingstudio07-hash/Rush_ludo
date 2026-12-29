@@ -1,4 +1,4 @@
-# Rush Ludo Server
+# Rush Ludo Backend
 
 Spring Boot 3 + Kotlin reactive backend for Rush Ludo.
 
@@ -19,7 +19,7 @@ Spring Boot 3 + Kotlin reactive backend for Rush Ludo.
 
 ## Configuration
 
-The server now loads configuration from `server/.env` automatically. Update that file before starting the app.
+The server now loads configuration from `backend/.env` automatically. Update that file before starting the app.
 
 Core runtime variables:
 

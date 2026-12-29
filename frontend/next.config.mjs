@@ -8,7 +8,7 @@ const nextConfig = {
   output: "export",
   trailingSlash: true,
   // Keep Turbopack scoped to this app. Without this, Next may treat the
-  // monorepo git root as project root and scan admin/server (and hang).
+  // monorepo git root as project root and scan admin/backend (and hang).
   turbopack: {
     root: __dirname,
   },
