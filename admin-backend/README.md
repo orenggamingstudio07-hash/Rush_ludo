@@ -1,6 +1,6 @@
-# Rush Ludo Round History Server
+# Rush Ludo Admin Backend
 
-Standalone, read-only Node.js API for completed Rush Ludo rounds stored by the main
+Standalone Node.js + Express backend for the Rush Ludo admin console (auth, profit/loss analytics, and platform settings) and completed Rush Ludo rounds stored by the main
 game server.
 
 For the full Node.js API contract, see

@@ -1,8 +1,8 @@
 {
-  "name": "ludo-rounds-server",
+  "name": "admin-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Read-only API for paginated Ludo round history.",
+  "description": "Rush Ludo admin backend (auth, profit/loss, settings) and read-only round history API.",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",

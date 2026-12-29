@@ -10,7 +10,7 @@ reused; this repository does not use JWTs for those sessions.
   Redis; existing player and admin services.
 - Player: `npm run dev` in `frontend`. Open `/tournaments/`.
 - Backend: `./gradlew bootRun` in `backend` with Java 21.
-- Admin: `npm run dev` in `admin`, plus the existing rounds server for admin login.
+- Admin: `npm run dev` in `admin`, plus `admin-backend` for admin login, profit/loss, and settings.
   The existing admin `admin_sessions` and `admin_accounts` must be in the same Mongo
   database as the game server. Admin APIs use their existing opaque Bearer sessions.
 - Vite proxies `/api/admin/tournaments` to `localhost:8080`; other admin requests retain

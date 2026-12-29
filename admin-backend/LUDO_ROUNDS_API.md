@@ -1,9 +1,9 @@
 # Rush Ludo Rounds API
 
-This document covers the APIs exposed by the Node.js rounds server in
-`rounds-server`.
+This document covers the APIs exposed by the Node.js admin backend in
+`admin-backend`.
 
-## Node.js Rounds Server
+## Node.js Admin Backend & Rounds API
 
 The Node.js server is a read-only service for completed Rush Ludo round history. It
 reads the `matches` and `rooms` MongoDB collections written by the main game
@@ -15,7 +15,7 @@ Default local base URL:
 http://localhost:8083
 ```
 
-Runtime configuration is loaded from `rounds-server/.env`.
+Runtime configuration is loaded from `admin-backend/.env`.
 
 Required or commonly used environment variables:
 
