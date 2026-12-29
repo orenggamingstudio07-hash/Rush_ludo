@@ -17,6 +17,7 @@ data class AppProperties(
 
 data class SessionProperties(
     val ttlDays: Long = 30,
+    val allowUnverifiedOperatorLaunch: Boolean = false,
 )
 
 data class SessionServiceProperties(

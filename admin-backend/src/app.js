@@ -32,8 +32,43 @@ function createApp(database) {
   const requireAdminAuth = createRequireAdminAuth(adminAuthService);
 
   app.disable("x-powered-by");
+  app.use((request, response, next) => {
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("X-Frame-Options", "DENY");
+    response.setHeader("Referrer-Policy", "no-referrer");
+    if (request.path.startsWith("/api/v1/admin")) {
+      response.setHeader("Cache-Control", "no-store");
+    }
+    next();
+  });
   app.use(createCorsMiddleware(config.corsOrigins));
   app.use(express.json({ limit: "32kb" }));
+
+  const loginAttempts = new Map();
+  const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+  const LOGIN_MAX_ATTEMPTS = 15;
+  app.use("/api/v1/admin/auth/login", (request, response, next) => {
+    if (request.method !== "POST") {
+      return next();
+    }
+    const key = request.ip || "unknown";
+    const now = Date.now();
+    const record = loginAttempts.get(key);
+    if (!record || now > record.resetAt) {
+      loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+      return next();
+    }
+    if (record.count >= LOGIN_MAX_ATTEMPTS) {
+      return response.status(429).json({
+        error: {
+          code: "RATE_LIMITED",
+          message: "Too many login attempts. Please wait and try again.",
+        },
+      });
+    }
+    record.count += 1;
+    return next();
+  });
 
   app.use("/health", healthRouter);
   app.use("/api/v1/rounds", createRoundsRouter(roundsController));
@@ -58,6 +93,21 @@ function createApp(database) {
 async function prepareAdminAuth(database) {
   const adminAuthService = new AdminAuthService(database);
   await adminAuthService.ensureIndexes();
+  try {
+    const matches = database.collection("matches");
+    await Promise.all([
+      matches.createIndex(
+        { status: 1, updatedAt: -1 },
+        { name: "idx_matches_status_updatedAt", background: true },
+      ),
+      matches.createIndex(
+        { roomId: 1 },
+        { name: "idx_matches_roomId", background: true },
+      ),
+    ]);
+  } catch (error) {
+    console.warn("Could not ensure matches indexes on startup:", error.message);
+  }
   const seedResult = await adminAuthService.seedDefaultAdmin();
   if (seedResult.seeded) {
     console.log(`Seeded default admin account ${seedResult.email} into admin_accounts.`);

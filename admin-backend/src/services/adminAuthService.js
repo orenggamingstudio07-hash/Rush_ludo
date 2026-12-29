@@ -5,10 +5,11 @@ const ADMIN_ACCOUNTS_COLLECTION = "admin_accounts";
 const ADMIN_SESSIONS_COLLECTION = "admin_sessions";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
+const isProduction = process.env.NODE_ENV === "production";
 const DEFAULT_ADMIN = {
-  email: "admin@gmail.com",
-  password: "123456",
-  displayName: "Admin",
+  email: process.env.ADMIN_DEFAULT_EMAIL?.trim() || (isProduction ? "" : "admin@gmail.com"),
+  password: process.env.ADMIN_DEFAULT_PASSWORD || (isProduction ? "" : "123456"),
+  displayName: process.env.ADMIN_DEFAULT_DISPLAY_NAME?.trim() || "Admin",
 };
 
 function normalizeEmail(email) {
@@ -65,6 +66,12 @@ class AdminAuthService {
 
   async seedDefaultAdmin() {
     const email = normalizeEmail(DEFAULT_ADMIN.email);
+    if (!email || !DEFAULT_ADMIN.password) {
+      return {
+        seeded: false,
+        email: null,
+      };
+    }
     const existing = await this.accounts.findOne({ email });
 
     if (existing) {
@@ -91,7 +98,12 @@ class AdminAuthService {
 
   async login({ email, password }) {
     const normalizedEmail = normalizeEmail(email);
-    if (!normalizedEmail || !password) {
+    if (
+      !normalizedEmail ||
+      typeof password !== "string" ||
+      password.length === 0 ||
+      password.length > 256
+    ) {
       throw new HttpError(400, "INVALID_CREDENTIALS", "Email and password are required.");
     }
 

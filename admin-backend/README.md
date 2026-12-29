@@ -32,14 +32,14 @@ Required and common variables:
 
 ```dotenv
 MONGODB_URI=mongodb://host.docker.internal:27017
-MONGODB_DATABASE=Ludo
+MONGODB_DATABASE=potludo
 PORT=8083
 APP_WALLET_CURRENCY=INR
 APP_WALLET_PAYOUT_RAKE_BASIS_POINTS=0
 ```
 
 - `MONGODB_URI` is required.
-- `MONGODB_DATABASE` defaults to `Ludo`.
+- `MONGODB_DATABASE` defaults to `potludo`.
 - `PORT` defaults to `8083`.
 - `APP_WALLET_CURRENCY` defaults to `INR`.
 - `APP_WALLET_PAYOUT_RAKE_BASIS_POINTS` controls display payout rake in basis

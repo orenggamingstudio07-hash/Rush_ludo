@@ -14,6 +14,7 @@ import com.craft.ludo.session.ValidatedSession
 import com.craft.ludo.shared.api.DomainException
 import com.craft.ludo.shared.config.AppProperties
 import com.craft.ludo.shared.support.newId
+import com.craft.ludo.tournament.TournamentAdminAuth
 import org.springframework.data.annotation.Id
 import org.springframework.data.annotation.Version
 import org.springframework.dao.DuplicateKeyException
@@ -1568,9 +1569,14 @@ class WalletController(
 @RequestMapping("/api/v1/admin", produces = [MediaType.APPLICATION_JSON_VALUE])
 class AdminWalletController(
     private val walletService: WalletService,
+    private val tournamentAdminAuth: TournamentAdminAuth,
 ) {
     @PostMapping("/credit")
     fun creditWallet(
+        @RequestHeader("Authorization", required = false) authorization: String?,
         @RequestBody request: AdminCreditRequest,
-    ): Mono<WalletOverviewResponse> = walletService.adminCredit(request)
+    ): Mono<WalletOverviewResponse> {
+        return tournamentAdminAuth.requireAdmin(authorization.orEmpty())
+            .flatMap { walletService.adminCredit(request) }
+    }
 }

@@ -1,6 +1,6 @@
-import { toWebSocketUrl } from "./server-game";
+import { API_BASE_URL, toWebSocketUrl } from "./server-game";
 
-const base = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080").replace(/\/$/, "");
+const base = API_BASE_URL;
 export async function tournamentRequest(path, session, options = {}) {
   const response = await fetch(`${base}/api/${path}`, {
     ...options,

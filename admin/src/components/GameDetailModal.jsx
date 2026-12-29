@@ -51,7 +51,7 @@ export function GameDetailModal({ game, onClose }) {
               <span>
                 <span className="text-[var(--accent)]">{game.realPlayerCount} Real</span>
                 {" · "}
-                <span className="text-[#2563eb]">{game.botPlayerCount} Real</span>
+                <span className="text-[#2563eb]">{game.botPlayerCount} Bot</span>
               </span>
             }
           />
@@ -137,7 +137,7 @@ export function GameDetailModal({ game, onClose }) {
                                 : "bg-[var(--accent-soft)] text-[var(--accent)]"
                           }`}
                         >
-                          {player.isAbandoned && !player.isBot ? "Left" : "Real"}
+                          {player.isBot ? "Bot" : player.isAbandoned ? "Left" : "Real"}
                         </span>
                       </td>
                       <td className="px-3 py-2.5 tabular-nums">
@@ -176,7 +176,7 @@ export function GameDetailModal({ game, onClose }) {
                 {formatAmount(game.platformProfit, game.currency)}
               </span>
               {game.winner?.isHouse
-                ? ". When only real remain after all Real players leave, the platform keeps the full Real pot."
+                ? ". When only bots remain after all Real players leave, the platform keeps the full Real pot."
                 : "."}
             </p>
           </div>

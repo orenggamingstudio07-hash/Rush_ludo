@@ -47,8 +47,12 @@ management:
 
 
 app:
+  debug:
+    enabled: ${APP_DEBUG_ENABLED:false}
+
   session:
     ttl-days: ${APP_SESSION_TTL_DAYS:30}
+    allow-unverified-operator-launch: ${APP_SESSION_ALLOW_UNVERIFIED_OPERATOR_LAUNCH:false}
 
   session-service:
     enabled: ${APP_SESSION_SERVICE_ENABLED:false}

@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import reactor.core.publisher.Mono
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -112,6 +113,7 @@ class IdentityService(
 ) {
     private val sessionTtlDays = appProperties.session.ttlDays
     private val externalSessionServiceEnabled = appProperties.sessionService.enabled
+    private val allowUnverifiedOperatorLaunch = appProperties.session.allowUnverifiedOperatorLaunch
 
     init {
         require(sessionTtlDays > 0) { "app.session.ttl-days must be positive." }
@@ -165,48 +167,51 @@ class IdentityService(
         val now = Instant.now(clock)
         val expiresAt = now.plus(16, ChronoUnit.HOURS)
 
-        return sessionBindingService.bindLaunchSession(
-            sessionToken = normalizedToken,
-            userId = resolvedUserId,
-            displayName = displayName,
-            partnerCode = partnerCode,
-            gid = gid,
-            gameCode = gameCode,
-            operatorUserId = operatorUserId ?: resolvedUserId,
-            currency = currency,
-            lang = lang,
-            extsess = extsess,
-            closeUrl = closeUrl,
-        )
-            .then(
-                guestSessionRepository.findBySessionToken(normalizedToken)
-                    .map { existing ->
-                        existing.copy(
-                            userId = resolvedUserId,
-                            displayName = displayName,
-                            operatorToken = normalizedToken,
-                            operatorUserId = operatorUserId ?: resolvedUserId,
-                            operatorId = partnerCode,
-                            operatorCurrency = currency,
-                            operatorGameId = gid.toIntOrNull() ?: operatorGatewayClient.gameId(),
-                            partnerCode = partnerCode,
-                            gid = gid,
-                            gameCode = gameCode,
-                            lang = lang,
-                            extsess = extsess,
-                            closeUrl = closeUrl,
-                            updatedAt = now,
-                            expiresAt = expiresAt,
-                        )
-                    }
-                    .switchIfEmpty(
-                        Mono.just(
-                            GuestSessionDocument(
-                                sessionToken = normalizedToken,
-                                userId = resolvedUserId,
+        val verificationMono: Mono<Pair<String, BigDecimal?>> = when {
+            operationsWalletClient.isEnabled() -> {
+                operationsWalletClient.getBalance(normalizedToken, partnerCode)
+                    .map { balance -> resolvedUserId to balance }
+            }
+            sessionBindingService.isEnabled() -> {
+                sessionBindingService.validateAndBind(
+                    normalizedToken,
+                    gid.toIntOrNull() ?: operatorGatewayClient.gameId(),
+                ).map { validated ->
+                    validated.userId to validated.balance
+                }
+            }
+            allowUnverifiedOperatorLaunch -> Mono.just(resolvedUserId to null)
+            else -> return Mono.error(
+                DomainException(
+                    HttpStatus.FORBIDDEN,
+                    "Operator session verification is not configured on this server.",
+                ),
+            )
+        }
+
+        return verificationMono.flatMap { (verifiedUserId, verifiedBalance) ->
+            val effectiveUserId = verifiedUserId.ifBlank { resolvedUserId }
+            sessionBindingService.bindLaunchSession(
+                sessionToken = normalizedToken,
+                userId = effectiveUserId,
+                displayName = displayName,
+                partnerCode = partnerCode,
+                gid = gid,
+                gameCode = gameCode,
+                operatorUserId = operatorUserId ?: effectiveUserId,
+                currency = currency,
+                lang = lang,
+                extsess = extsess,
+                closeUrl = closeUrl,
+            )
+                .then(
+                    guestSessionRepository.findBySessionToken(normalizedToken)
+                        .map { existing ->
+                            existing.copy(
+                                userId = effectiveUserId,
                                 displayName = displayName,
                                 operatorToken = normalizedToken,
-                                operatorUserId = operatorUserId ?: resolvedUserId,
+                                operatorUserId = operatorUserId ?: effectiveUserId,
                                 operatorId = partnerCode,
                                 operatorCurrency = currency,
                                 operatorGameId = gid.toIntOrNull() ?: operatorGatewayClient.gameId(),
@@ -216,31 +221,47 @@ class IdentityService(
                                 lang = lang,
                                 extsess = extsess,
                                 closeUrl = closeUrl,
-                                createdAt = now,
                                 updatedAt = now,
                                 expiresAt = expiresAt,
-                            ),
-                        ),
-                    )
-                    .flatMap(guestSessionRepository::save),
-            )
-            .flatMap { savedSession ->
-                if (operationsWalletClient.isEnabled()) {
-                    // Fetch initial balance (opType 2051) on game boot before enabling bets.
-                    operationsWalletClient.getBalance(normalizedToken, partnerCode)
-                        .flatMap { balance ->
-                            walletService.initializeOperatorWallet(
-                                userId = savedSession.userId,
-                                balance = balance,
-                                currency = currency,
                             )
                         }
-                        .thenReturn(savedSession)
-                } else {
-                    walletService.ensureAccount(savedSession.userId).thenReturn(savedSession)
+                        .switchIfEmpty(
+                            Mono.just(
+                                GuestSessionDocument(
+                                    sessionToken = normalizedToken,
+                                    userId = effectiveUserId,
+                                    displayName = displayName,
+                                    operatorToken = normalizedToken,
+                                    operatorUserId = operatorUserId ?: effectiveUserId,
+                                    operatorId = partnerCode,
+                                    operatorCurrency = currency,
+                                    operatorGameId = gid.toIntOrNull() ?: operatorGatewayClient.gameId(),
+                                    partnerCode = partnerCode,
+                                    gid = gid,
+                                    gameCode = gameCode,
+                                    lang = lang,
+                                    extsess = extsess,
+                                    closeUrl = closeUrl,
+                                    createdAt = now,
+                                    updatedAt = now,
+                                    expiresAt = expiresAt,
+                                ),
+                            ),
+                        )
+                        .flatMap(guestSessionRepository::save),
+                )
+                .flatMap { savedSession ->
+                    if (verifiedBalance != null) {
+                        walletService.initializeOperatorWallet(
+                            userId = savedSession.userId,
+                            balance = verifiedBalance,
+                            currency = currency,
+                        ).thenReturn(savedSession)
+                    } else {
+                        walletService.ensureAccount(savedSession.userId).thenReturn(savedSession)
+                    }
                 }
-            }
-            .map(::toResponse)
+        }.map(::toResponse)
     }
 
     fun getCurrentSession(sessionToken: String): Mono<GuestSessionResponse> {

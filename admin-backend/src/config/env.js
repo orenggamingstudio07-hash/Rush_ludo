@@ -51,7 +51,7 @@ if (!mongodbUri) {
 const mongodbDatabase =
   process.env.MONGODB_DATABASE?.trim() ||
   databaseNameFromUri(mongodbUri) ||
-  "Ludo";
+  "potludo";
 
 const config = Object.freeze({
   port: integerFromEnv("PORT", 8083, { min: 1, max: 65_535 }),

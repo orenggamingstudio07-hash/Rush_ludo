@@ -22,7 +22,7 @@ Required or commonly used environment variables:
 ```dotenv
 PORT=8083
 MONGODB_URI=mongodb://host.docker.internal:27017
-MONGODB_DATABASE=Ludo
+MONGODB_DATABASE=potludo
 APP_WALLET_CURRENCY=INR
 APP_WALLET_PAYOUT_RAKE_BASIS_POINTS=0
 ```

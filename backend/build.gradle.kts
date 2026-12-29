@@ -41,5 +41,5 @@ kotlin {
 }
 
 tasks.test {
-    enabled = false
+    useJUnitPlatform()
 }

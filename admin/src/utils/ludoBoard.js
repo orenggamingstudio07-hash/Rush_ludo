@@ -65,7 +65,7 @@ export const WINNER_REASON_LABELS = {
   HOME: "Finished normally — all tokens home",
   FORFEIT: "Won by forfeit — opponent left",
   FORFEIT_MISSED_TURNS: "Won by forfeit — opponent missed turns (auto-leave)",
-  ABANDON_BOT: "real won after Real players left",
+  ABANDON_BOT: "Bot won after Real players left",
   HOUSE: "Platform kept the pot — no Real players left",
 };
 
@@ -226,7 +226,7 @@ export function buildHowItEndedSummary(game) {
       details.push(
         winnerName
           ? `${winnerName} won because no Real players remained.`
-          : "A real won because no Real players remained.",
+          : "A bot won because no Real players remained.",
       );
       if (leavers.length) {
         details.push(`Players who left: ${listNames(leavers)}.`);

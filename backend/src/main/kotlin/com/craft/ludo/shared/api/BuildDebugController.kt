@@ -2,6 +2,7 @@ package com.craft.ludo.shared.api
 
 import com.craft.ludo.shared.support.newId
 import com.craft.ludo.wallet.WalletService
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.ApplicationContext
 import org.springframework.http.MediaType
 import org.springframework.web.bind.annotation.GetMapping
@@ -12,7 +13,7 @@ import java.time.Instant
 data class BuildDebugResponse(
     val marker: String = "ludo-roomfee-newid-starting-state",
     val roomFeeIdMode: String = "newId(roomfee)",
-    val builtFrom: String = "C:\\Users\\User\\Desktop\\Craft Projects\\Ludo\\server",
+    val builtFrom: String = "rush-ludo-backend",
     val sampleRoomFeeId: String = newId("roomfee"),
     val walletServiceClassName: String,
     val walletServiceCodeSource: String?,
@@ -22,6 +23,7 @@ data class BuildDebugResponse(
 )
 
 @RestController
+@ConditionalOnProperty(prefix = "app.debug", name = ["enabled"], havingValue = "true", matchIfMissing = false)
 @RequestMapping("/api/v1/debug", produces = [MediaType.APPLICATION_JSON_VALUE])
 class BuildDebugController(
     private val applicationContext: ApplicationContext,

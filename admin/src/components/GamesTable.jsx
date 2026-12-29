@@ -109,7 +109,7 @@ export function GamesTable({ games, pagination, onPageChange, onSelectGame }) {
                         {game.realPlayerCount} Real
                       </span>
                       <span className="rounded-md bg-[#f0f4f1] px-1.5 py-0.5 font-medium">
-                        {game.botPlayerCount} Real
+                        {game.botPlayerCount} Bot
                       </span>
                     </span>
                   </td>

@@ -1,6 +1,6 @@
-const API_BASE_URL =
+export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ??
-  "http://127.0.0.1:8082";
+  "http://localhost:8080";
 const OPERATOR_PLATFORM_ENABLED = ["1", "true", "enabled", "yes"].includes(
   (process.env.NEXT_PUBLIC_OPERATOR_PLATFORM_ENABLED ?? "").toLowerCase(),
 );

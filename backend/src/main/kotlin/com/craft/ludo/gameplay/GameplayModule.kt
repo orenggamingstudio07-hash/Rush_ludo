@@ -3310,7 +3310,12 @@ class LobbyController(
     private val lobbyService: LobbyService,
 ) {
     @GetMapping("/rooms")
-    fun listRooms(): Flux<RoomSummaryResponse> = lobbyService.listRooms()
+    fun listRooms(
+        @RequestHeader("X-Session-Token") sessionToken: String,
+    ): Flux<RoomSummaryResponse> {
+        return sessionPrincipalResolver.requireUser(sessionToken)
+            .flatMapMany { lobbyService.listRooms() }
+    }
 
     @GetMapping("/levels")
     fun listLevels(
@@ -3454,18 +3459,21 @@ class RealtimeController(
     private val webRtcProperties = appProperties.realtime.webRtc
 
     @GetMapping("/webrtc/config")
-    fun getWebRtcConfig(): Mono<WebRtcConfigResponse> {
-        return Mono.just(
-            WebRtcConfigResponse(
-                iceServers = listOf(
-                    IceServerResponse(
-                        urls = webRtcProperties.iceServers,
-                        username = webRtcProperties.turnUsername,
-                        credential = webRtcProperties.turnCredential,
+    fun getWebRtcConfig(
+        @RequestHeader("X-Session-Token") sessionToken: String,
+    ): Mono<WebRtcConfigResponse> {
+        return sessionPrincipalResolver.requireUser(sessionToken)
+            .map {
+                WebRtcConfigResponse(
+                    iceServers = listOf(
+                        IceServerResponse(
+                            urls = webRtcProperties.iceServers,
+                            username = webRtcProperties.turnUsername,
+                            credential = webRtcProperties.turnCredential,
+                        ),
                     ),
-                ),
-            ),
-        )
+                )
+            }
     }
 
     @PostMapping("/webrtc/signal")
