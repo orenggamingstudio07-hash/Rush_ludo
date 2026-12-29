@@ -1,0 +1,12 @@
+/.gradle/
+/.kotlin/
+/bin/
+/build/
+/out/
+*.iml
+.env
+.env.*
+!.env.example
+hs_err_pid*.log
+replay_pid*.log
+*.hprof
