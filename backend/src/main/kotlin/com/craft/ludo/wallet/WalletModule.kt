@@ -53,6 +53,11 @@ enum class WalletTransactionType {
     MATCH_PAYOUT,
     HOUSE_RAKE,
     HOUSE_WIN,
+    LUDO30X_BET,
+    LUDO30X_PAYOUT,
+    LUDO30X_PARTIAL_PAYOUT,
+    LUDO30X_REFUND,
+    LUDO30X_VOID_REFUND,
 }
 
 @Document("wallet_accounts")
@@ -1122,7 +1127,11 @@ class WalletService(
                     type == WalletTransactionType.MATCH_PAYOUT ||
                     type == WalletTransactionType.ADMIN_CREDIT ||
                     type == WalletTransactionType.HOUSE_RAKE ||
-                    type == WalletTransactionType.HOUSE_WIN
+                    type == WalletTransactionType.HOUSE_WIN ||
+                    type == WalletTransactionType.LUDO30X_PAYOUT ||
+                    type == WalletTransactionType.LUDO30X_PARTIAL_PAYOUT ||
+                    type == WalletTransactionType.LUDO30X_REFUND ||
+                    type == WalletTransactionType.LUDO30X_VOID_REFUND
                 ) {
                     "AVAILABLE_CREDIT"
                 } else {

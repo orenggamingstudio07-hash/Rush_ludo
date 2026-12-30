@@ -1,0 +1,524 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Rush Ludo - LUDO 30X API",
+    "version": "1.0.0",
+    "description": "Independent casino-style multiplier game module (Model 1: Zone + 2 Fair Dice, 95.3472% theoretical RTP). Uses existing X-Session-Token player auth, short-lived WS tickets, and RBAC Bearer admin sessions."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "Main Spring Boot Backend (Player APIs & Core LUDO 30X Engine)"
+    },
+    {
+      "url": "http://localhost:8083",
+      "description": "Admin Express Backend (RBAC Admin Config, Aggregated P&L, Round Statements & Outbox Ops)"
+    }
+  ],
+  "tags": [
+    { "name": "IdentityWS", "description": "Short-lived WebSocket authentication tickets" },
+    { "name": "PlayerTable", "description": "Player configuration, table state, join/leave, and history" },
+    { "name": "Betting", "description": "Idempotent betting, manual roll/state, and server-managed Auto Roll" },
+    { "name": "AdminLudo30x", "description": "RBAC-protected LUDO 30X configuration, live round monitoring, P&L, and outbox ops" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "SessionTokenAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Session-Token"
+      },
+      "AdminBearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "ZoneColor": {
+        "type": "string",
+        "enum": ["RED", "GREEN", "BLUE", "YELLOW"]
+      },
+      "RoundStatus": {
+        "type": "string",
+        "enum": ["BETTING_OPEN", "BETTING_LOCKED", "ROLLING", "SETTLING", "RESULT", "COMPLETED", "VOIDED"]
+      },
+      "ApiErrorResponse": {
+        "type": "object",
+        "required": ["timestamp", "status", "error", "message"],
+        "properties": {
+          "timestamp": { "type": "string", "format": "date-time" },
+          "status": { "type": "integer" },
+          "error": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      },
+      "BetSelectionRequest": {
+        "type": "object",
+        "required": ["color", "stake"],
+        "properties": {
+          "color": { "$ref": "#/components/schemas/ZoneColor" },
+          "stake": { "type": "integer", "format": "int64", "minimum": 1 }
+        }
+      },
+      "BetSelectionOutcome": {
+        "type": "object",
+        "required": ["color", "stake"],
+        "properties": {
+          "color": { "$ref": "#/components/schemas/ZoneColor" },
+          "stake": { "type": "integer", "format": "int64" },
+          "outcomeCode": { "type": "string" },
+          "multiplierBps": { "type": "integer" },
+          "grossPayout": { "type": "integer", "format": "int64" },
+          "netProfit": { "type": "integer", "format": "int64" }
+        }
+      },
+      "PlaceBetRequest": {
+        "type": "object",
+        "required": ["clientRequestId", "selections"],
+        "properties": {
+          "clientRequestId": { "type": "string", "minLength": 8, "maxLength": 64 },
+          "selections": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": { "$ref": "#/components/schemas/BetSelectionRequest" }
+          }
+        }
+      },
+      "StartAutoRollRequest": {
+        "type": "object",
+        "required": ["selections"],
+        "properties": {
+          "selections": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": { "$ref": "#/components/schemas/BetSelectionRequest" }
+          },
+          "rounds": {
+            "type": ["integer", "null"],
+            "enum": [5, 10, 20, null],
+            "description": "null indicates unlimited (capped at 500 per session safety limit)"
+          },
+          "stopOnWinAmount": { "type": ["integer", "null"], "format": "int64", "minimum": 1 },
+          "stopOnCrown": { "type": "boolean", "default": false },
+          "stopLossLimit": { "type": ["integer", "null"], "format": "int64", "minimum": 1 }
+        }
+      },
+      "Ludo30xConfigView": {
+        "type": "object",
+        "required": ["version", "tableId", "enabled", "minBet", "maxBetPerColor", "maxTotalBetPerRound", "maxPayoutPerBet", "maxTableExposure", "chipValues", "bettingSeconds"],
+        "properties": {
+          "version": { "type": "integer" },
+          "tableId": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "operatorSettlementEnabled": { "type": "boolean" },
+          "minBet": { "type": "integer", "format": "int64" },
+          "maxBetPerColor": { "type": "integer", "format": "int64" },
+          "maxTotalBetPerRound": { "type": "integer", "format": "int64" },
+          "maxPayoutPerBet": { "type": "integer", "format": "int64" },
+          "maxTableExposure": { "type": "integer", "format": "int64" },
+          "chipValues": { "type": "array", "items": { "type": "integer", "format": "int64" } },
+          "bettingSeconds": { "type": "integer" },
+          "rollingMillis": { "type": "integer", "format": "int64" },
+          "resultPauseMillis": { "type": "integer", "format": "int64" },
+          "autoRollPresets": { "type": "array", "items": { "type": "integer" } },
+          "multipliersBps": {
+            "type": "object",
+            "additionalProperties": { "type": "integer" }
+          }
+        }
+      },
+      "Ludo30xBetReceipt": {
+        "type": "object",
+        "required": ["betId", "roundId", "roundNumber", "clientRequestId", "selections", "totalStake", "status", "createdAt"],
+        "properties": {
+          "betId": { "type": "string" },
+          "roundId": { "type": "string" },
+          "roundNumber": { "type": "integer", "format": "int64" },
+          "clientRequestId": { "type": "string" },
+          "isAutoRoll": { "type": "boolean" },
+          "selections": { "type": "array", "items": { "$ref": "#/components/schemas/BetSelectionOutcome" } },
+          "totalStake": { "type": "integer", "format": "int64" },
+          "totalPayout": { "type": "integer", "format": "int64" },
+          "netProfit": { "type": "integer", "format": "int64" },
+          "status": { "type": "string", "enum": ["PLACED", "SETTLED", "VOID_REFUNDED"] },
+          "walletBalance": { "type": "integer", "format": "int64" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "RecentRoundSummary": {
+        "type": "object",
+        "required": ["roundId", "roundNumber", "winningZone", "dice1", "dice2", "diceSum", "crownTriggered", "settledAt"],
+        "properties": {
+          "roundId": { "type": "string" },
+          "roundNumber": { "type": "integer", "format": "int64" },
+          "winningZone": { "$ref": "#/components/schemas/ZoneColor" },
+          "dice1": { "type": "integer", "minimum": 1, "maximum": 6 },
+          "dice2": { "type": "integer", "minimum": 1, "maximum": 6 },
+          "diceSum": { "type": "integer", "minimum": 2, "maximum": 12 },
+          "crownTriggered": { "type": "boolean" },
+          "settledAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TableStateResponse": {
+        "type": "object",
+        "required": ["tableId", "serverTime", "config", "round", "activePlayersCount", "players", "yourBets", "recentResults", "walletBalance"],
+        "properties": {
+          "tableId": { "type": "string" },
+          "serverTime": { "type": "string", "format": "date-time" },
+          "config": { "$ref": "#/components/schemas/Ludo30xConfigView" },
+          "round": {
+            "type": "object",
+            "required": ["roundId", "roundNumber", "status", "bettingStartsAt", "bettingEndsAt", "colorTotals", "totalStake"],
+            "properties": {
+              "roundId": { "type": "string" },
+              "roundNumber": { "type": "integer", "format": "int64" },
+              "status": { "$ref": "#/components/schemas/RoundStatus" },
+              "bettingStartsAt": { "type": "string", "format": "date-time" },
+              "bettingEndsAt": { "type": "string", "format": "date-time" },
+              "winningZone": { "oneOf": [{ "$ref": "#/components/schemas/ZoneColor" }, { "type": "null" }] },
+              "dice1": { "type": ["integer", "null"] },
+              "dice2": { "type": ["integer", "null"] },
+              "diceSum": { "type": ["integer", "null"] },
+              "crownTriggered": { "type": "boolean" },
+              "colorTotals": {
+                "type": "object",
+                "additionalProperties": { "type": "integer", "format": "int64" }
+              },
+              "totalStake": { "type": "integer", "format": "int64" }
+            }
+          },
+          "activePlayersCount": { "type": "integer" },
+          "players": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": { "type": "string" },
+                "displayName": { "type": "string" },
+                "avatarId": { "type": "string" },
+                "roundStake": { "type": "integer", "format": "int64" }
+              }
+            }
+          },
+          "yourBets": { "type": "array", "items": { "$ref": "#/components/schemas/Ludo30xBetReceipt" } },
+          "autoRoll": {
+            "type": ["object", "null"],
+            "properties": {
+              "planId": { "type": "string" },
+              "status": { "type": "string" },
+              "remainingRounds": { "type": "integer" },
+              "executedRounds": { "type": "integer" },
+              "selections": { "type": "array", "items": { "$ref": "#/components/schemas/BetSelectionRequest" } }
+            }
+          },
+          "recentResults": { "type": "array", "items": { "$ref": "#/components/schemas/RecentRoundSummary" } },
+          "walletBalance": { "type": "integer", "format": "int64" }
+        }
+      },
+      "AdminConfigUpdateRequest": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "minBet": { "type": "integer", "format": "int64", "minimum": 1 },
+          "maxBetPerColor": { "type": "integer", "format": "int64", "minimum": 1 },
+          "maxTotalBetPerRound": { "type": "integer", "format": "int64", "minimum": 1 },
+          "maxPayoutPerBet": { "type": "integer", "format": "int64", "minimum": 1 },
+          "maxTableExposure": { "type": "integer", "format": "int64", "minimum": 1 },
+          "chipValues": { "type": "array", "items": { "type": "integer", "format": "int64" } },
+          "bettingSeconds": { "type": "integer", "minimum": 5, "maximum": 120 },
+          "reason": { "type": "string", "minLength": 3, "maxLength": 300 }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/api/v1/identity/ws-ticket": {
+      "post": {
+        "tags": ["IdentityWS"],
+        "summary": "Issue short-lived (30s) single-use WebSocket connection ticket",
+        "security": [{ "SessionTokenAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "WS ticket issued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ticket", "expiresAt"],
+                  "properties": {
+                    "ticket": { "type": "string" },
+                    "expiresAt": { "type": "string", "format": "date-time" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Invalid or expired X-Session-Token" }
+        }
+      }
+    },
+    "/api/v1/ludo-30x/config": {
+      "get": {
+        "tags": ["PlayerTable"],
+        "summary": "Get active LUDO 30X configuration, chip denominations, and multiplier metadata",
+        "security": [{ "SessionTokenAuth": [] }],
+        "parameters": [
+          { "name": "tableId", "in": "query", "schema": { "type": "string", "default": "main" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Active table config",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Ludo30xConfigView" } }
+            }
+          },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/api/v1/ludo-30x/tables/{tableId}/join": {
+      "post": {
+        "tags": ["PlayerTable"],
+        "summary": "Join LUDO 30X table presence (no entry fee) and return hydrated state",
+        "security": [{ "SessionTokenAuth": [] }],
+        "parameters": [
+          { "name": "tableId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Joined table",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/TableStateResponse" } }
+            }
+          },
+          "503": { "description": "Game disabled by admin" }
+        }
+      }
+    },
+    "/api/v1/ludo-30x/tables/{tableId}/leave": {
+      "post": {
+        "tags": ["PlayerTable"],
+        "summary": "Leave table presence and cancel active Auto Roll plan",
+        "security": [{ "SessionTokenAuth": [] }],
+        "parameters": [
+          { "name": "tableId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "204": { "description": "Left table" }
+        }
+      }
+    },
+    "/api/v1/ludo-30x/tables/{tableId}/state": {
+      "get": {
+        "tags": ["PlayerTable"],
+        "summary": "Fetch authoritative current round snapshot, active bets, players, and recent 20 outcomes",
+        "security": [{ "SessionTokenAuth": [] }],
+        "parameters": [
+          { "name": "tableId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current table state",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/TableStateResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ludo-30x/rounds/{roundId}/bets": {
+      "post": {
+        "tags": ["Betting"],
+        "summary": "Place an idempotent single- or multi-color bet slip on an open round",
+        "security": [{ "SessionTokenAuth": [] }],
+        "parameters": [
+          { "name": "roundId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/PlaceBetRequest" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Bet placed (or replayed idempotently with same clientRequestId)",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Ludo30xBetReceipt" } }
+            }
+          },
+          "400": { "description": "Invalid bet amount, duplicate color in slip, or stake outside [minBet, maxBetPerColor]" },
+          "402": { "description": "Insufficient wallet balance" },
+          "409": { "description": "Betting window closed or max table exposure exceeded" }
+        }
+      }
+    },
+    "/api/v1/ludo-30x/tables/{tableId}/auto-roll/start": {
+      "post": {
+        "tags": ["Betting"],
+        "summary": "Start server-managed Auto Roll plan (5, 10, 20, or unlimited)",
+        "security": [{ "SessionTokenAuth": [] }],
+        "parameters": [
+          { "name": "tableId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/StartAutoRollRequest" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Auto Roll activated" },
+          "409": { "description": "An active Auto Roll plan already exists on this table" }
+        }
+      }
+    },
+    "/api/v1/ludo-30x/tables/{tableId}/auto-roll/stop": {
+      "post": {
+        "tags": ["Betting"],
+        "summary": "Stop active Auto Roll plan for the current player",
+        "security": [{ "SessionTokenAuth": [] }],
+        "parameters": [
+          { "name": "tableId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Auto Roll stopped" }
+        }
+      }
+    },
+    "/api/v1/ludo-30x/history": {
+      "get": {
+        "tags": ["PlayerTable"],
+        "summary": "Paginated player LUDO 30X bet & multiplier settlement history",
+        "security": [{ "SessionTokenAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1, "minimum": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20, "minimum": 1, "maximum": 100 } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated list of settled bet receipts" }
+        }
+      }
+    },
+    "/api/v1/admin/ludo-30x/config": {
+      "get": {
+        "tags": ["AdminLudo30x"],
+        "summary": "Get current LUDO 30X table configuration (VIEWER+)",
+        "security": [{ "AdminBearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Active config",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Ludo30xConfigView" } }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["AdminLudo30x"],
+        "summary": "Publish new versioned LUDO 30X configuration and write admin_audit_logs (SUPER_ADMIN / OPS)",
+        "security": [{ "AdminBearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/AdminConfigUpdateRequest" } }
+          }
+        },
+        "responses": {
+          "200": { "description": "New config version persisted and audit logged" },
+          "403": { "description": "Insufficient admin RBAC role" }
+        }
+      }
+    },
+    "/api/v1/admin/ludo-30x/rounds": {
+      "get": {
+        "tags": ["AdminLudo30x"],
+        "summary": "List live and settled LUDO 30X rounds with pagination and date/status filters",
+        "security": [{ "AdminBearerAuth": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "$ref": "#/components/schemas/RoundStatus" } },
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 25 } }
+        ],
+        "responses": {
+          "200": { "description": "Paginated rounds" }
+        }
+      }
+    },
+    "/api/v1/admin/ludo-30x/rounds/{roundId}": {
+      "get": {
+        "tags": ["AdminLudo30x"],
+        "summary": "Inspect single LUDO 30X round, RNG audit hash, exposure breakdown, and all bets",
+        "security": [{ "AdminBearerAuth": [] }],
+        "parameters": [
+          { "name": "roundId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Round inspection payload" },
+          "404": { "description": "Round not found" }
+        }
+      }
+    },
+    "/api/v1/admin/ludo-30x/profit-loss/summary": {
+      "get": {
+        "tags": ["AdminLudo30x"],
+        "summary": "MongoDB aggregation P&L report across LUDO 30X rounds and bets (FINANCE+)",
+        "security": [{ "AdminBearerAuth": [] }],
+        "parameters": [
+          { "name": "from", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "schema": { "type": "string", "format": "date-time" } },
+          { "name": "operatorId", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Aggregated handle, payout, house profit, actual observed RTP %, and Crown count" }
+        }
+      }
+    },
+    "/api/v1/admin/ludo-30x/outbox": {
+      "get": {
+        "tags": ["AdminLudo30x"],
+        "summary": "List pending or failed external operator credit outbox entries (OPS / FINANCE / SUPER_ADMIN)",
+        "security": [{ "AdminBearerAuth": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["PENDING", "SENT", "FAILED_RETRY", "DEAD_LETTER"] } }
+        ],
+        "responses": {
+          "200": { "description": "Outbox entries" }
+        }
+      }
+    },
+    "/api/v1/admin/ludo-30x/outbox/{id}/retry": {
+      "post": {
+        "tags": ["AdminLudo30x"],
+        "summary": "Trigger idempotent retry of a failed operator credit outbox entry with audit log",
+        "security": [{ "AdminBearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Retry queued/dispatched" },
+          "403": { "description": "Insufficient RBAC role" }
+        }
+      }
+    },
+    "/api/v1/admin/ludo-30x/audit-logs": {
+      "get": {
+        "tags": ["AdminLudo30x"],
+        "summary": "Query immutable admin_audit_logs",
+        "security": [{ "AdminBearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50 } }
+        ],
+        "responses": {
+          "200": { "description": "Audit log entries" }
+        }
+      }
+    }
+  }
+}

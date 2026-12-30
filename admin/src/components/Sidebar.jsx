@@ -7,6 +7,14 @@ const NAV_ITEMS = [
   { id: "settings", label: "Settings", icon: "settings" },
 ];
 
+const LUDO30X_NAV_ITEMS = [
+  { id: "ludo30x-overview", label: "30X Overview", icon: "dashboard", roles: ["SUPER_ADMIN", "OPS", "FINANCE", "VIEWER"] },
+  { id: "ludo30x-config", label: "30X Config", icon: "settings", roles: ["SUPER_ADMIN", "OPS", "FINANCE", "VIEWER"] },
+  { id: "ludo30x-rounds", label: "30X Rounds & Bets", icon: "levels", roles: ["SUPER_ADMIN", "OPS", "FINANCE", "VIEWER"] },
+  { id: "ludo30x-pnl", label: "30X Profit & Loss", icon: "profit", roles: ["SUPER_ADMIN", "OPS", "FINANCE"] },
+  { id: "ludo30x-ops", label: "30X Auto Roll & Audit", icon: "platforms", roles: ["SUPER_ADMIN", "OPS", "FINANCE", "VIEWER"] },
+];
+
 function NavIcon({ name }) {
   if (name === "dashboard") {
     return (
@@ -146,12 +154,52 @@ export function Sidebar({ activePage, onNavigate, mobileOpen, onClose, admin, on
               </button>
             );
           })}
+
+          <p className="mb-2 mt-5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#f5d77a]/75">
+            LUDO 30X
+          </p>
+          {LUDO30X_NAV_ITEMS.filter((item) => !admin?.role || item.roles.includes(admin.role)).map((item) => {
+            const active = activePage === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  onNavigate(item.id);
+                  onClose();
+                }}
+                className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
+                  active
+                    ? "bg-[var(--bg-sidebar-active)] text-[var(--text-sidebar-active)] shadow-[inset_3px_0_0_0_#d4af37]"
+                    : "text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)] hover:text-white"
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
+                    active
+                      ? "bg-[#d4af37]/25 text-[#f5d77a]"
+                      : "bg-white/5 text-white/55 group-hover:bg-white/10 group-hover:text-white/80"
+                  }`}
+                >
+                  <NavIcon name={item.icon} />
+                </span>
+                {item.label}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="space-y-3 border-t border-white/10 px-5 py-4">
           {admin ? (
             <div>
-              <p className="truncate text-sm font-semibold text-white">{admin.displayName || "Admin"}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-sm font-semibold text-white">{admin.displayName || "Admin"}</p>
+                {admin.role ? (
+                  <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-[#f5d77a]">
+                    {admin.role}
+                  </span>
+                ) : null}
+              </div>
               <p className="truncate text-[11px] text-white/40">{admin.email}</p>
             </div>
           ) : null}

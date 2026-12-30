@@ -3,7 +3,11 @@ const { HttpError } = require("../errors/httpError");
 function extractBearerToken(request) {
   const header = request.headers.authorization || "";
   if (header.toLowerCase().startsWith("bearer ")) {
-    return header.slice(7).trim();
+    const token = header.slice(7).trim();
+    if (!token || token.toLowerCase() === "null" || token.toLowerCase() === "undefined") {
+      return null;
+    }
+    return token;
   }
   return null;
 }

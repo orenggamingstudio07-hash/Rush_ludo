@@ -145,3 +145,19 @@ app:
 
   web:
     allowed-origin-patterns: ${APP_WEB_ALLOWED_ORIGIN_PATTERNS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:3005,http://127.0.0.1:3005,http://localhost:5174,http://127.0.0.1:5174,https://*.vercel.app,https://www.fashionbuddies.in}
+
+  ludo30x:
+    enabled: ${APP_LUDO30X_ENABLED:false}
+    auto-init-indexes: ${APP_LUDO30X_AUTO_INIT_INDEXES:true}
+    table-id: ${APP_LUDO30X_TABLE_ID:main}
+    game-code: ${APP_LUDO30X_GAME_CODE:LUDO30X}
+    operator-game-id: ${APP_LUDO30X_GAME_ID:}
+    operator-settlement-enabled: ${APP_LUDO30X_OPERATOR_SETTLEMENT_ENABLED:false}
+    require-redis-lock: ${APP_LUDO30X_REQUIRE_REDIS_LOCK:false}
+    participant-ttl-seconds: ${APP_LUDO30X_PARTICIPANT_TTL_SECONDS:300}
+    min-bet-coins: ${APP_LUDO30X_MIN_BET_COINS:10}
+    max-bet-per-color-coins: ${APP_LUDO30X_MAX_BET_PER_COLOR_COINS:10000}
+    max-total-bet-per-round-coins: ${APP_LUDO30X_MAX_TOTAL_BET_PER_ROUND_COINS:25000}
+    max-payout-per-bet-coins: ${APP_LUDO30X_MAX_PAYOUT_PER_BET_COINS:300000}
+    max-table-exposure-coins: ${APP_LUDO30X_MAX_TABLE_EXPOSURE_COINS:5000000}
+    betting-seconds: ${APP_LUDO30X_BETTING_SECONDS:15}

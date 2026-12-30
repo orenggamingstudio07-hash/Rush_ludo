@@ -7,6 +7,7 @@ const {
 const { createPlatformSettingsController } = require("./controllers/platformSettingsController");
 const { createProfitLossController } = require("./controllers/profitLossController");
 const { createRoundsController } = require("./controllers/roundsController");
+const { createLudo30xAdminController } = require("./controllers/ludo30xAdminController");
 const { createCorsMiddleware } = require("./middleware/cors");
 const { errorHandler, notFoundHandler } = require("./middleware/errorHandler");
 const { healthRouter } = require("./routes/healthRoutes");
@@ -14,10 +15,16 @@ const { createAdminAuthRouter } = require("./routes/adminAuthRoutes");
 const { createPlatformSettingsRouter } = require("./routes/platformSettingsRoutes");
 const { createProfitLossRouter } = require("./routes/profitLossRoutes");
 const { createRoundsRouter } = require("./routes/roundsRoutes");
+const { createLudo30xAdminRouter } = require("./routes/ludo30xAdminRoutes");
 const { AdminAuthService } = require("./services/adminAuthService");
 const { PlatformSettingsService } = require("./services/platformSettingsService");
 const { ProfitLossService } = require("./services/profitLossService");
 const { RoundsService } = require("./services/roundsService");
+const { Ludo30xAuditLogService } = require("./services/ludo30x/ludo30xAuditLogService");
+const { Ludo30xConfigService } = require("./services/ludo30x/ludo30xConfigService");
+const { Ludo30xRoundsService } = require("./services/ludo30x/ludo30xRoundsService");
+const { Ludo30xProfitLossService } = require("./services/ludo30x/ludo30xProfitLossService");
+const { Ludo30xOpsService } = require("./services/ludo30x/ludo30xOpsService");
 
 function createApp(database) {
   const app = express();
@@ -25,13 +32,36 @@ function createApp(database) {
   const platformSettingsService = new PlatformSettingsService(database);
   const roundsService = new RoundsService(database, platformSettingsService);
   const profitLossService = new ProfitLossService(database, platformSettingsService);
+  const ludo30xAuditLogService = new Ludo30xAuditLogService(database);
+  const ludo30xConfigService = new Ludo30xConfigService(database, ludo30xAuditLogService);
+  const ludo30xRoundsService = new Ludo30xRoundsService(database, ludo30xConfigService);
+  const ludo30xProfitLossService = new Ludo30xProfitLossService(
+    database,
+    ludo30xConfigService,
+    ludo30xAuditLogService,
+  );
+  const ludo30xOpsService = new Ludo30xOpsService(
+    database,
+    ludo30xConfigService,
+    ludo30xAuditLogService,
+  );
   const roundsController = createRoundsController(roundsService);
   const profitLossController = createProfitLossController(profitLossService);
   const platformSettingsController = createPlatformSettingsController(platformSettingsService);
   const adminAuthController = createAdminAuthController(adminAuthService);
+  const ludo30xAdminController = createLudo30xAdminController({
+    configService: ludo30xConfigService,
+    roundsService: ludo30xRoundsService,
+    profitLossService: ludo30xProfitLossService,
+    opsService: ludo30xOpsService,
+    auditLogService: ludo30xAuditLogService,
+  });
   const requireAdminAuth = createRequireAdminAuth(adminAuthService);
 
   app.disable("x-powered-by");
+  if (process.env.TRUST_PROXY === "true") {
+    app.set("trust proxy", 1);
+  }
   app.use((request, response, next) => {
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("X-Frame-Options", "DENY");
@@ -55,6 +85,11 @@ function createApp(database) {
     const now = Date.now();
     const record = loginAttempts.get(key);
     if (!record || now > record.resetAt) {
+      if (loginAttempts.size > 5000) {
+        for (const [k, v] of loginAttempts.entries()) {
+          if (now > v.resetAt) loginAttempts.delete(k);
+        }
+      }
       loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
       return next();
     }
@@ -82,6 +117,11 @@ function createApp(database) {
     "/api/v1/admin/settings",
     requireAdminAuth,
     createPlatformSettingsRouter(platformSettingsController),
+  );
+  app.use(
+    "/api/v1/admin/ludo-30x",
+    requireAdminAuth,
+    createLudo30xAdminRouter(ludo30xAdminController),
   );
 
   app.use(notFoundHandler);

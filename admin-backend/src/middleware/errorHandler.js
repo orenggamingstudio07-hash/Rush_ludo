@@ -11,10 +11,26 @@ function errorHandler(error, request, response, next) {
   }
 
   const isHttpError = error instanceof HttpError;
-  const status = isHttpError ? error.status : 500;
-  const message = isHttpError ? error.message : "An unexpected error occurred.";
+  const isTooLarge = error?.type === "entity.too.large" || error?.status === 413 || error?.statusCode === 413;
+  const isBadJson = error instanceof SyntaxError && (error?.status === 400 || error?.statusCode === 400);
 
-  if (!isHttpError) {
+  let status = 500;
+  let code = "INTERNAL_SERVER_ERROR";
+  let message = "An unexpected error occurred.";
+
+  if (isHttpError) {
+    status = error.status;
+    code = error.code;
+    message = error.message;
+  } else if (isTooLarge) {
+    status = 413;
+    code = "PAYLOAD_TOO_LARGE";
+    message = "Request payload exceeds the maximum allowed size.";
+  } else if (isBadJson) {
+    status = 400;
+    code = "INVALID_JSON";
+    message = "Malformed JSON request body.";
+  } else {
     console.error(error);
   }
 
@@ -26,7 +42,7 @@ function errorHandler(error, request, response, next) {
 
   const body = {
     error: {
-      code: isHttpError ? error.code : "INTERNAL_SERVER_ERROR",
+      code,
       message,
     },
   };

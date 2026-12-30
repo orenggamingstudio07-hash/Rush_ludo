@@ -1,43 +1,70 @@
-# LUDO 30X — Screenshot Analysis
+# LUDO 30X — Screenshot Analysis (Phase 2 Verified)
 
-## 1. Screenshot Availability Status (Verified Fact)
-
-> [!IMPORTANT]
-> **No LUDO 30X screenshot was attached to the audit request or found anywhere in the repository.**
-
-During the read-only workspace check, all image assets in `e:\Ludo` were inventoried. The only screen mockup present in the repository is `frontend/public/assets/reference.png`, which was visually inspected and confirmed to be a **traditional Ludo "YOU WON!" victory screen** ("You are the Ludo King!", Rank #1, Total Moves 23, Accuracy 87%, Game Time 06:42, Daily Win Bonus) — **not** a LUDO 30X casino-style multiplier screen.
-
-In strict adherence to audit accuracy rules, **no visual layout, tile counts, multiplier values, or gameplay rules have been invented or assumed below**.
+**Reference Asset:** `media_1798546396515_99498510.jpg` (Supplied LUDO 30X Board Reference Image)  
+**Audit Method:** Direct visual inspection of the supplied board artwork + cross-check against Master Prompt UI requirements.
 
 ---
 
-## 2. Element-by-Element Status Matrix
+## 1. Visual Status Summary
 
-| Requested LUDO 30X Element | Verified Status in Repo | What Exists Today (Rush Ludo) vs. What Awaits Screenshot |
+> [!NOTE]
+> **Board Artwork Supplied and Verified:** `media_1798546396515_99498510.jpg` defines the exact, fixed 4-zone + 4-arm + Center Crown board geometry, tile counts, multiplier values, and green-gold visual theme.
+> **Surrounding Casino HUD:** The Master Prompt defines the surrounding UI chrome (logo, player list, countdown, bet controls, Auto Roll, Manual Roll, wallet, recent results, history), which wraps around this fixed board.
+
+---
+
+## 2. Exact Visible Board Geometry (`media_1798546396515_99498510.jpg`)
+
+```text
++-------------------+-------------------+-------------------+
+|   RED ZONE        |  [★]  [1.1x]  [★] |   GREEN ZONE      |
+|   (4 Red Tokens)  |  [ ]  [2.0x]  [ ] |   (4 Green Tokens)|
+|   Top-Left        |  [★]  [1.1x]  [★] |   Top-Right       |
++-------------------+-------------------+-------------------+
+|  [0.9x]  [1.1x]   |                   |  [0.5x]  [2.0x]   |
+|  [2.0x]  [0.5x]   |   CENTER CROWN    |  [1.1x]  [0.9x]   |
++-------------------+   (Blue + Gold)   +-------------------+
+|   BLUE ZONE       |  [★]  [1.1x]  [★] |   YELLOW ZONE     |
+|   (4 Blue Tokens) |  [ ]  [2.0x]  [ ] |   (4 Yellow Tok.) |
+|   Bottom-Left     |  [★]  [1.1x]  [★] |   Bottom-Right    |
++-------------------+-------------------+-------------------+
+```
+
+### Exact Board Component Inventory (Fixed Reference Data)
+| Board Element | Exact Observed Layout & Values | Notes / Constraints |
 | :--- | :--- | :--- |
-| **Four-colour board** | **[Awaiting Screenshot]** | Rush Ludo uses a traditional 15×15 4-color cross board (`frontend/app/components/ludo-shell.js`, `classic-board.css`). LUDO 30X layout (linear/loop/grid/slot/wheel) cannot be confirmed without the screenshot. |
-| **Red, Green, Blue and Yellow zones** | **[Awaiting Screenshot]** | Existing Rush Ludo has 4 corner yards + 4 colored home lanes. How R/G/B/Y zones act as betting/outcome targets in LUDO 30X is unverified. |
-| **Multiplier tiles** | **[Awaiting Screenshot]** | Not present anywhere in Rush Ludo (`backend/` or `frontend/`). Exact multiplier tiers (e.g., up to 30x), placement, and trigger rules require the screenshot and game spec. |
-| **Central crown** | **[Awaiting Screenshot]** | Rush Ludo has a 4-triangle conic center home diamond (and a crown graphic inside `frontend/public/assets/brand.webp` and `reference.png`). LUDO 30X central crown role (jackpot / 30x / win zone / decorative) is unverified. |
-| **Dice** | **[Awaiting Screenshot]** | Rush Ludo has a 3D CSS 6-face dice (`frontend/app/components/dice-3d.js`). Whether LUDO 30X uses 1 die, 2 dice, special faces, or shared round dice is unverified. |
-| **Player list** | **[Awaiting Screenshot]** | Rush Ludo shows 2 or 4 fixed `PlayerStatusCard`s around the board and an opponent reel in `WaitingLobbyScreen`. Casino-style multi-bettor participant list/feed is unverified. |
-| **Countdown** | **[Awaiting Screenshot]** | Rush Ludo has a 60s matchmaking lobby countdown and 30s per-player turn ring. LUDO 30X betting-window countdown vs roll-window countdown is unverified. |
-| **Auto Roll** | **[Awaiting Screenshot]** | Not present in Rush Ludo (only forced timeout auto-roll/auto-move after 30s). Auto-bet / auto-roll toggle count, stop conditions, and UI controls require the screenshot. |
-| **Manual Roll** | **[Awaiting Screenshot]** | Rush Ludo has `RollDiceButton` (`useImmediatePress`). How Manual Roll interacts with bets/rounds in LUDO 30X is unverified. |
-| **Bet selection** | **[Awaiting Screenshot]** | Rush Ludo uses fixed table entry fees selected on `/levels/`. Casino chip selector / stake presets / multi-zone bets do not exist yet. |
-| **Multiplier selection** | **[Awaiting Screenshot]** | Not present in Rush Ludo. Whether players bet directly on specific multiplier tiles/colors or receive random tile multipliers per round requires clarification. |
-| **Join Game** | **[Awaiting Screenshot]** | Rush Ludo has `JOIN NOW` on `/levels/`. How `Join Game` maps to continuous table entry, seat claiming, or round betting in LUDO 30X is unverified. |
-| **Winning screen** | **[Awaiting Screenshot]** | Rush Ludo has `MatchResultDialog` (`ludo-shell.js:6756-6986`). LUDO 30X multiplier payout summary / win celebration needs the screenshot. |
-| **Wallet** | **[Verified Existing + Gap]** | Existing Rush Ludo shows a read-only balance pill (`MainHeader`, `GameScreenHeader`). Any inline chip balance / quick-top-up UI in LUDO 30X awaits the screenshot. |
-| **History** | **[Verified Existing + Gap]** | Existing Rush Ludo has `HistoryDrawer` (7-day Debits/Credits). Whether LUDO 30X also needs a recent-rounds / multiplier-result strip (e.g., last 10–20 outcomes) awaits the screenshot. |
+| **Outer Frame & Theme** | Dark emerald green radial background with faint crown watermark; thick glossy gold rounded-square outer bezel. | Must preserve proportions and green-gold luxury aesthetic; do **not** convert to a 15×15 traditional Ludo track. |
+| **4 Corner Zones** | `RED` (top-left), `GREEN` (top-right), `BLUE` (bottom-left), `YELLOW` (bottom-right); bevelled glossy pads. | Each corner holds **4 glossy 3D dome tokens** arranged 2×2. |
+| **Center Crown Tile** | Rounded square vivid blue tile with gold bevel framing a centered **3D gold crown** icon. | Visual focal centerpiece mapped to the `30.0x` jackpot trigger in Model 1. |
+| **Top Arm (3×3)** | Col 1: `[★, Blank, ★]` · Col 2 (green tiles, white bold text): `[1.1x, 2.0x, 1.1x]` · Col 3: `[★, Blank, ★]`. | 4 gold stars, 2 blank ivory tiles, 3 green multiplier tiles. |
+| **Bottom Arm (3×3)** | Col 1: `[★, Blank, ★]` · Col 2 (green tiles, white bold text): `[1.1x, 2.0x, 1.1x]` · Col 3: `[★, Blank, ★]`. | Exact mirror of Top Arm (4 gold stars, 2 blank ivory tiles, 3 green multiplier tiles). |
+| **Left Arm (2×2)** | Top row: `0.9x` \| `1.1x` · Bottom row: `2.0x` \| `0.5x` (ivory/white bevelled tiles, black bold text). | Symmetrically inverted relative to Right Arm. |
+| **Right Arm (2×2)** | Top row: `0.5x` \| `2.0x` · Bottom row: `1.1x` \| `0.9x` (ivory/white bevelled tiles, black bold text). | Identical multiset `{0.5x, 0.9x, 1.1x, 2.0x}` as Left Arm. |
+
+**Exact Tile Count Totals Visible on Board:**
+- `4` corner zones (`RED`, `GREEN`, `BLUE`, `YELLOW`), `16` decorative dome tokens (`4` per zone)
+- `1` Center Crown tile
+- `6` green vertical-arm multiplier tiles (`1.1x` ×4, `2.0x` ×2)
+- `8` ivory horizontal-arm multiplier tiles (`0.5x` ×2, `0.9x` ×2, `1.1x` ×2, `2.0x` ×2)
+- `8` gold star ivory tiles (`★`)
+- `4` blank ivory tiles
+- Total center/arm tiles = `1 + 9 + 9 + 4 + 4 = 27` tiles + `4` corner zones.
 
 ---
 
-## 3. Visible Facts vs. Unverified Assumptions
+## 3. Surrounding HUD & Reusability Mapping
 
-- **Verified Facts:**
-  - The repository currently implements only traditional 2P/4P Ludo (Classic public, Custom private, Tournament, and mocked Computer/Local modes) plus operator wallet & admin reporting infrastructure.
-  - Zero multiplier-tile, casino-betting, Auto Roll, or 30x payout code exists in `frontend/`, `backend/`, `admin/`, or `admin-backend/`.
-- **Strict Non-Invention Boundary:**
-  - No mathematical algorithm, RTP (Return to Player), house edge, hit frequency, multiplier distribution, or win condition for LUDO 30X can be inferred without the screenshot and an approved game ruleset.
-  - See [LUDO_30X_OPEN_QUESTIONS.md](./LUDO_30X_OPEN_QUESTIONS.md) for the exact questions required before Phase 4+ implementation can start.
+| Requested HUD Element | Source Status | Implementation Plan for `/ludo-30x/` |
+| :--- | :--- | :--- |
+| **LUDO 30X Glossy 3D Logo** | New UI component | Render gold/emerald 3D badge header above table card. |
+| **Table ID, Player Count, Min/Max Bet** | New HUD bar (uses `Ludo30xConfig`) | Display table metadata banner above board; hydrated from `GET /tables/{tableId}/state`. |
+| **Wallet Balance & Add Money** | Reuse + extend `MainHeader` ([header-bar.js](file:///e:/Ludo/frontend/app/components/shared/header-bar.js)) | Reuse live balance pill and currency formatting; wire Add Money button to operator cashier/top-up hook (or disabled state in guest/local mode). |
+| **Live Player Panel (Avatars & Bets)** | Reuse avatars ([avatar-picker.js](file:///e:/Ludo/frontend/app/components/shared/avatar-picker.js)) + New panel | Display active round participants, avatars, and total round stake per user. |
+| **Betting Countdown** | New server-synced component | Show circular/bar countdown synced to `round.bettingEndsAt` + `serverTime` offset; lock UI cleanly when closed. |
+| **Four Color Betting Options (`R/G/B/Y`)** | New interactive zone selector | Allow clicking corner zones directly OR bottom 4-color bet buttons; show per-color active stake badges. |
+| **Bet Amount Selector + Place Bet** | New chip bar + CTA | Configurable chip presets from `Ludo30xConfig.chipValues` (`10, 50, 100, 500, 1000, 5000`), Clear / Rebet / 2x, and idempotent Place Bet button. |
+| **Auto Roll (`5`, `10`, `20`, `unlimited`)** | New toggle & preset strip | Server-managed auto-bet configuration with stop-on-win / stop-loss / Stop CTA. |
+| **Dice Display & Manual Roll** | Reuse [dice-3d.js](file:///e:/Ludo/frontend/app/components/dice-3d.js) + New 2-dice tray | Render 2 synchronized `Dice3D` cubes driven purely by server `dice_rolled` payload (no client RNG). |
+| **Recent Results Strip** | New component | Horizontal pill strip of last 20 rounds showing winning zone color, `(D1, D2)`, and Crown badge. |
+| **Winning / Losing Overlay** | New modal inspired by Rush Ludo result modal | Highlight winning zone, triggered arm tile / Star / Crown `30X` burst, net payout, and updated wallet. |
+| **History & Settings** | Reuse [history-drawer.js](file:///e:/Ludo/frontend/app/components/history-drawer.js) & [settings-modal.js](file:///e:/Ludo/frontend/app/components/settings-modal.js) | Extend `HistoryDrawer` with `LUDO30X_*` badge labels and round multiplier breakdown. |

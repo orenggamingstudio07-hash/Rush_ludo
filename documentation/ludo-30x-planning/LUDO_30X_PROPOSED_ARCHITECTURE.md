@@ -1,40 +1,41 @@
-# LUDO 30X — Proposed Architecture
+# LUDO 30X — Proposed Architecture (Phase 2 Finalized)
 
-> [!NOTE]
-> Because the LUDO 30X screenshot and game math specification have not yet been supplied, gameplay-specific components (tile map, multiplier rules, and single-player vs. shared-round mode) are designed behind clean **Strategy/Engine interfaces** so Rush Ludo remains untouched while LUDO 30X plugs in cleanly once rules are confirmed.
+**Canonical Game Model:** Model 1 (`Zone ∈ {RED, GREEN, BLUE, YELLOW}` + `2 Fair 6-Sided Dice (D1, D2)`, `144` equiprobable states, `95.3472%` RTP)  
+**Canonical Specs:** [backend/openapi/ludo30x.json](../../backend/openapi/ludo30x.json) · [LUDO_30X_DATABASE_AND_API_SPEC.md](./LUDO_30X_DATABASE_AND_API_SPEC.md) · [LUDO_30X_PROPOSED_GAME_RULES.md](./LUDO_30X_PROPOSED_GAME_RULES.md)
 
 ---
 
-## 1. Strategic Architecture Approach
+## 1. Strategic Isolation Architecture
 
-Keep **Rush Ludo** completely isolated and intact, while introducing LUDO 30X as an **independent game module/service family** sharing proven infrastructure (identity, operator wallet gateway, idempotency, Redis pub/sub, and hardened admin auth):
+Keep **Rush Ludo** 100% isolated (`GameplayModule.kt`, `OnlineMatchmakingService.kt`, `ludo-shell.js`, `matches`, `rooms`), while adding **LUDO 30X** as an independent domain package/route family inside the existing monorepo:
 
-- **Option 1 (Recommended for Speed & Zero Blast Radius on Rush Ludo):** Dedicated LUDO 30X game route/package inside `backend/` (or separate Spring Boot service sharing the core wallet/operator library) + dedicated route `/ludo-30x/` (or separate Next.js app sharing extracted UI primitives) + dedicated LUDO 30X section in `admin/` and `admin-backend/`.
-- **Critical Prerequisite:** Extract shared primitives out of `frontend/app/components/ludo-shell.js` and `backend/.../gameplay/GameplayModule.kt`, and unify MongoDB database config (`MONGODB_DATABASE`) across services.
+- **`backend/` (`com.craft.ludo.ludo30x`):** Independent Kotlin/WebFlux controllers, round scheduler, `SecureRandom` dice engine, Model 1 multiplier evaluator, betting validator, transactional settlement + credit outbox, and WebSocket handler (`/ws/ludo-30x/tables/{tableId}`).
+- **`frontend/` (`app/ludo-30x/` + `app/components/ludo30x/`):** Dedicated `/ludo-30x/` static-exportable route reusing `app/components/shared/*`, `Dice3D`, `HistoryDrawer`, `SettingsModal`, and `lib/server-game.js` auth/session helpers.
+- **`admin-backend/` + `admin/`:** Dedicated `/api/v1/admin/ludo-30x/*` endpoints (config, live rounds, aggregated P&L, bets, outbox retry, RBAC, `admin_audit_logs`) consumed by dedicated LUDO 30X tabs in `admin/`.
 
 ```mermaid
 flowchart LR
-    subgraph FE["Frontend (Next.js)"]
-        SH["Shared Shell (Auth, Wallet Pill, HistoryDrawer, SettingsModal, Dice3D, Sound)"]
-        RL["Rush Ludo Routes (Untouched)"]
-        L30["LUDO 30X UI (Betting Panel, 30X Board, Countdown, Auto/Manual Roll)"]
+    subgraph FE["frontend/ (Next.js)"]
+        SH["Shared Primitives (app/components/shared/*, Dice3D, HistoryDrawer, SettingsModal)"]
+        RL["Rush Ludo Routes (Isolated)"]
+        L30["/ludo-30x/ UI (Board 30X, Bet Bar, AutoRoll, Countdown, Players, Recent Results)"]
     end
 
-    subgraph BE["Backend (Spring WebFlux + Kotlin)"]
-        CORE["Shared Platform Core (Identity, Operator Gateway, Wallet Ledger, Redis Pub/Sub)"]
-        RLE["Rush Ludo Engine (Untouched)"]
-        E30["LUDO 30X Engine (Round Scheduler, CSPRNG Dice, Multiplier Engine, Betting & Settlement)"]
+    subgraph BE["backend/ (Spring WebFlux 8080)"]
+        CORE["Shared Core (Identity, Wallet Ledger, Operator Gateway, WebConfig)"]
+        RLE["Rush Ludo Engine (Isolated)"]
+        E30["com.craft.ludo.ludo30x (Config, Fail-Closed Redis Lock, RoundScheduler, CSPRNG Dice, Model 1 Multiplier, Betting, Settlement + Outbox, WS)"]
     end
 
     subgraph ADM["Admin Plane"]
-        AD["admin/ (React + Vite) — Role-Gated Console"]
-        AB["admin-backend/ (Express) — Hardened Auth, RBAC, Aggregated P&L, Round Reports"]
+        AD["admin/ (React + Vite)"]
+        AB["admin-backend/ (Express 8083) — RBAC, Audit Logs, Mongo Aggregations"]
     end
 
-    DB[("MongoDB (ludo30x_* collections + shared auth/wallet)")]
-    RD[("Redis (Round State, Locks, Pub/Sub)")]
+    DB[("MongoDB Atlas: RushLudo (ludo30x_* + shared wallet/sessions/admin)")]
+    RD[("Redis (ludo30x:lock:*, ludo30x:realtime Pub/Sub)")]
 
-    L30 -->|"REST + WS /ws/ludo-30x/*"| E30
+    L30 -->|"REST + WS /ws/ludo-30x/tables/{tableId}"| E30
     RL --> RLE
     E30 --> CORE
     E30 --> DB
@@ -45,88 +46,36 @@ flowchart LR
 
 ---
 
-## 2. Proposed Backend Architecture (`LUDO 30X` Engine)
+## 2. Backend Module Breakdown (`backend/src/main/kotlin/com/craft/ludo/ludo30x/`)
 
-1. **Game Configuration Service (`Ludo30xConfigService`)**
-   - Manages chip denominations, min/max bet per tile/zone, max payout cap per round, round countdown duration, Auto Roll limits, and enabled multiplier tables (backed by `ludo30x_configs`).
-2. **Round Lifecycle & State Machine (`Ludo30xRoundScheduler`)**
-   - Supports either shared-table continuous rounds (`BETTING_OPEN -> BETTING_LOCKED -> ROLLING -> SETTLING -> RESULT`) or on-demand player rounds (`IDLE -> BETTING -> ROLLING -> SETTLED`), depending on clarification.
-   - Uses Redis distributed locks **fail-closed** (if Redis lock fails, abort tick rather than executing unlocked).
-3. **CSPRNG Dice Engine (`Ludo30xDiceService`)**
-   - Uses `java.security.SecureRandom` (`SHA1PRNG` / OS entropy) — **zero `BotDiceBias`**.
-   - Records cryptographic round seed/commit or full audit trail per roll.
-4. **Board & Multiplier Engine (`Ludo30xBoardEngine`, `Ludo30xMultiplierEngine`)**
-   - Pure deterministic Kotlin state transition given `(boardConfig, currentPosition/zone, diceOutcome, multiplierTable)`.
-   - Evaluates active multiplier tiles, central crown bonus (if applicable), and winning zones strictly server-side.
-5. **Betting & Atomic Settlement (`Ludo30xBettingService`, `Ludo30xSettlementService`)**
-   - Enforces idempotency keys per `(userId, roundId, clientBetRequestId)` to block duplicate bets.
-   - Debits stake before round lock (via `WalletModule` / `OperationsWalletClient`).
-   - Settles payouts inside `TransactionalOperator` (local wallets) with an outbox queue (`ludo30x_credit_outbox`, backed by RabbitMQ or MongoDB retry worker) for external operator credits so transient HTTP failures never cause silent split-brain.
-6. **Real-Time Communication (`Ludo30xWebSocketHandler`)**
-   - WS endpoint `/ws/ludo-30x/tables/{tableId}?sessionToken=...` (preferred: short-lived WS ticket or header/subprotocol rather than long-lived session token in query string).
-   - Emits `ROUND_OPEN`, `BET_ACCEPTED`, `COUNTDOWN_TICK`, `BETTING_LOCKED`, `DICE_ROLLED`, `ROUND_SETTLED`, `ROUND_HISTORY_UPDATE`.
+1. **`Ludo30xConfigService`:** Loads active versioned `Ludo30xConfigDocument` (`minBet`, `maxBetPerColor`, `maxTotalBetPerRound`, `maxPayoutPerBet`, `maxTableExposure`, `chipValues`, `bettingSeconds`, `rollingMillis`, `resultPauseMillis`, `multipliersBps`, `enabled`).
+2. **`Ludo30xRedisLockService` (Fail-Closed):** Acquires `SET NX PX` lease on `ludo30x:lock:table:<tableId>` and `ludo30x:lock:bet:<roundId>:<userId>`. **If Redis is unavailable during multi-instance coordination (`ludo30x.requireRedisLock=true`), fails closed** (aborts tick / rejects bet with `503`) rather than executing unlocked. Single-node dev mode sets `requireRedisLock=false` explicitly.
+3. **`Ludo30xRoundScheduler`:** Manages `BETTING_OPEN -> BETTING_LOCKED -> ROLLING -> SETTLING -> RESULT` (and crash recovery `VOIDED` refund path if a `BETTING_LOCKED` / `ROLLING` round stalls past recovery SLA).
+4. **`Ludo30xDiceService`:** Uses `java.security.SecureRandom` unbiased rejection sampling (`nextInt(4)` for winning zone `Z`, `nextInt(6) + 1` twice for `(D1, D2)`). Records SHA-256 round audit digest.
+5. **`Ludo30xMultiplierEngine`:** Pure deterministic integer basis-points (`bps`) Model 1 evaluator given `(betColor, winningZone, d1, d2, maxPayoutPerBet)`.
+6. **`Ludo30xBettingService`:** Validates `X-Session-Token`, round phase (`BETTING_OPEN` & `now < bettingEndsAt - 200ms`), stake limits, projected worst-case `MaxTableLiability <= maxTableExposure`, unique `(roundId, userId, clientRequestId)`, and executes atomic debit (`wallet_accounts` or `OperationsWalletClient` / `ProviderGameSdkClient`) before inserting `ludo30x_bets`.
+7. **`Ludo30xAutoRollService`:** Persists active `ludo30x_auto_rolls` plans (`5`, `10`, `20`, `unlimited` capped at `500`), places auto-bets at each new `BETTING_OPEN` transition, and enforces stop conditions (`remaining == 0`, insufficient balance, `stopOnWin`, `stopLossLimit`, manual cancel).
+8. **`Ludo30xSettlementService` & `Ludo30xOutboxWorker`:** Settles rounds inside `ReactiveMongoTransactionManager` + `@Version` lock on `ludo30x_rounds`, crediting local wallets and writing external operator credit requests into `ludo30x_credit_outbox` for guaranteed retry.
+9. **`Ludo30xWebSocketHandler`:** Serves `/ws/ludo-30x/tables/{tableId}`, authenticates via short-lived one-time `POST /api/v1/identity/ws-ticket` (or header), tracks `sequence` numbers, and broadcasts real-time round lifecycle events.
 
 ---
 
-## 3. Proposed Frontend Architecture
+## 3. Frontend Architecture (`frontend/app/ludo-30x/`)
 
-- **Extracted Shared Primitives:** `AppFrame`, `MainHeader`, `HistoryDrawer`, `SettingsModal`, `Dice3D`, `soundController`, `ConfirmDialog`, `ProviderOpeningScreen`, `OperatorAccessBlockedScreen`.
-- **LUDO 30X Components:**
-  - `Ludo30xHome` / entry card (gated behind feature flag until launch).
-  - `Ludo30xBoard`: 4-color board, Red/Green/Blue/Yellow zones, multiplier tile overlays, central crown centerpiece, token/selector indicator.
-  - `Ludo30xBetControls`: Chip presets, zone/multiplier selection toggles, Clear / Rebet / Double actions, **Join Game / Place Bet** CTA, **Manual Roll** and **Auto Roll** (configurable spin count + stop-on-win/loss limits).
-  - `Ludo30xCountdown`: Server-synchronized round timer (`serverTime` offset compensation).
-  - `Ludo30xParticipantsAndFeed`: Live player list / recent round multiplier strip.
-  - `Ludo30xResultModal`: Win/loss multiplier breakdown + instant wallet balance refresh.
-  - `Wallet` & `History`: Reuse `MainHeader` balance pill + `HistoryDrawer` extended with LUDO 30X round badges and multiplier tags.
-
----
-
-## 4. Proposed Admin Architecture
-
-- **Game Configuration:** Manage chip limits, min/max bets, max win cap, round timer, and multiplier table versions (with audit history).
-- **Player Management:** Search users by `userId`/`operatorId`, view wallet balance & recent bets, suspend/ban accounts, and perform RBAC-gated, audited manual adjustments.
-- **Round Monitoring & History:** Live active round status view + completed round inspector (bets placed, dice outcome, active multipliers, total staked, total payout, net house profit).
-- **Betting Reports & Profit/Loss:** MongoDB **aggregation pipelines** (not in-memory JS loops) with date, operator, multiplier-tier, and user filters.
-- **Transactions & Audit Logs:** Dedicated ledger view (`ludo30x_bets`, `ludo30x_credit_outbox`, `admin_audit_logs`) replacing manual log inspection.
+- **`Ludo30xPageShell`:** Wraps shared `AppFrame` (`420px` mobile-first frame with responsive desktop sidebar/rail support on wider viewports), `MainHeader`, `HistoryDrawer`, `SettingsModal`, and `soundController`.
+- **`Ludo30xBoard`:** Exact visual recreation of `media_1798546396515_99498510.jpg`:
+  - 4 clickable corner zone pads (`RED`, `GREEN`, `BLUE`, `YELLOW`) with 4 glossy 3D tokens each, bet badges, and active/winner glow states.
+  - Top & Bottom 3×3 arms (`★ / 1.1x / ★`, `Blank / 2.0x / Blank`, `★ / 1.1x / ★`).
+  - Left 2×2 arm (`0.9x, 1.1x / 2.0x, 0.5x`) and Right 2×2 arm (`0.5x, 2.0x / 1.1x, 0.9x`).
+  - Center Blue-Gold Crown tile (`30X` jackpot pulse animation).
+- **`Ludo30xDiceTray`:** Two synchronized `Dice3D` instances revealing `(D1, D2)` + winning zone badge (`Z`).
+- **`Ludo30xBetControls` & `Ludo30xAutoRollControls`:** Chip bar (`10..5000`), zone selection multi-toggle, Clear / Rebet / 2x, idempotent **Place Bet** button (generates UUID `clientRequestId`), and **Auto Roll** drawer (`5 / 10 / 20 / ∞`, stop-on-win, stop-loss).
+- **`Ludo30xLiveHud`:** Server-offset-compensated `Countdown` ring, live player feed + bet totals, `RecentResultsStrip` (last 20 rounds), and `ResultOverlay`.
 
 ---
 
-## 5. Proposed Database Schemas & Indexes (MongoDB)
+## 4. Database, API & Security Contracts
 
-| Collection | Purpose | Key Fields | Required Indexes |
-| :--- | :--- | :--- | :--- |
-| `ludo30x_configs` | Game rules, bet limits, multiplier config | `_id`, `version`, `active`, `minBet`, `maxBet`, `maxPayout`, `chipValues[]`, `multipliers{}`, `updatedBy`, `updatedAt` | `{ active: 1, version: -1 }` |
-| `ludo30x_rounds` | Authoritative round state & outcome | `_id` (`roundId`), `tableId`, `configVersion`, `status`, `bettingEndsAt`, `diceValues[]`, `winningZone`, `appliedMultiplier`, `totalBet`, `totalPayout`, `netProfit`, `createdAt`, `settledAt`, `@Version` | `{ tableId: 1, status: 1 }`, `{ settledAt: -1 }`, `{ status: 1, bettingEndsAt: 1 }` |
-| `ludo30x_bets` | Individual player bets per round | `_id` (`betId`), `roundId`, `userId`, `operatorId`, `operatorUserId`, `clientRequestId`, `selections[]` (`zone`/`tile`/`stake`), `totalStake`, `payoutAmount`, `netProfit`, `status`, `isAutoRoll`, `createdAt`, `settledAt` | Unique `{ roundId: 1, userId: 1, clientRequestId: 1 }`, `{ userId: 1, createdAt: -1 }`, `{ operatorId: 1, settledAt: -1 }`, `{ roundId: 1, status: 1 }` |
-| `ludo30x_credit_outbox` | Guaranteed delivery for operator credits | `_id`, `betId`, `roundId`, `userId`, `operatorId`, `amount`, `tranId`, `status` (`PENDING\|SENT\|FAILED`), `attempts`, `nextRetryAt`, `lastError` | `{ status: 1, nextRetryAt: 1 }`, Unique `{ tranId: 1 }` |
-| `admin_audit_logs` | Immutable log of all admin actions | `_id`, `adminId`, `adminEmail`, `role`, `action`, `targetType`, `targetId`, `before`, `after`, `reason`, `ip`, `createdAt` | `{ createdAt: -1 }`, `{ targetType: 1, targetId: 1 }` |
-
----
-
-## 6. Proposed REST & WebSocket API Contracts
-
-### Player REST Endpoints (`/api/v1/ludo-30x/...`, auth: `X-Session-Token`)
-- `GET /api/v1/ludo-30x/config` — Returns active chip values, limits, zone/multiplier metadata.
-- `GET /api/v1/ludo-30x/tables/{tableId}/state` — Current round state, server timestamp, countdown, user's active bets, recent 20 round outcomes.
-- `POST /api/v1/ludo-30x/rounds/{roundId}/bets` — Body: `{ clientRequestId, selections: [{ target, amount }], autoRoll?: { remaining, stopOnWin } }`. Returns `201` with bet receipt + updated balance (idempotent on `clientRequestId`).
-- `POST /api/v1/ludo-30x/rounds/{roundId}/roll` — Manual Roll trigger (for player-paced mode; server-only RNG).
-- `POST /api/v1/ludo-30x/auto-roll/stop` — Cancels pending server-side or client-side Auto Roll.
-- `GET /api/v1/ludo-30x/history?page=1&limit=20` — Paginated user bet & payout history.
-
-### WebSocket Stream (`/ws/ludo-30x/tables/{tableId}`)
-- Auth: Short-lived one-time WS ticket (`POST /api/v1/identity/ws-ticket`) or bearer subprotocol.
-- Server → Client events:
-  - `{ "type": "round_state", "serverTime": "...", "round": { ... } }`
-  - `{ "type": "bet_confirmed", "bet": { ... }, "walletBalance": ... }`
-  - `{ "type": "round_locked", "roundId": "..." }`
-  - `{ "type": "dice_rolled", "roundId": "...", "dice": [...], "winningTarget": "...", "multiplier": ... }`
-  - `{ "type": "round_settled", "roundId": "...", "yourPayout": ..., "walletBalance": ... }`
-
-### Admin Endpoints (`/api/v1/admin/ludo-30x/...`, auth: RBAC `Authorization: Bearer <token>`)
-- `GET / PUT /api/v1/admin/ludo-30x/config`
-- `GET /api/v1/admin/ludo-30x/rounds` & `GET /api/v1/admin/ludo-30x/rounds/{roundId}`
-- `GET /api/v1/admin/ludo-30x/bets`
-- `GET /api/v1/admin/ludo-30x/profit-loss/summary` (Mongo aggregation)
-- `GET / POST /api/v1/admin/ludo-30x/outbox/{id}/retry`
-- `GET / POST /api/v1/admin/players/{userId}/{,suspend,unsuspend,adjust}`
+Full collection schemas, MongoDB indexes, integer money semantics (`Long` base units, `bps` multipliers), REST OpenAPI 3.1.0 schema, and WebSocket AsyncAPI-style event contracts are frozen in:
+- [LUDO_30X_DATABASE_AND_API_SPEC.md](./LUDO_30X_DATABASE_AND_API_SPEC.md)
+- [backend/openapi/ludo30x.json](../../backend/openapi/ludo30x.json)

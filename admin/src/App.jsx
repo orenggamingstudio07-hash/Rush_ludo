@@ -17,6 +17,11 @@ import { TournamentsPage } from "./pages/TournamentsPage";
 import { CreateTournamentPage } from "./pages/CreateTournamentPage";
 import { LevelsPage } from "./pages/LevelsPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { Ludo30xOverviewPage } from "./pages/Ludo30xOverviewPage";
+import { Ludo30xConfigPage } from "./pages/Ludo30xConfigPage";
+import { Ludo30xRoundsPage } from "./pages/Ludo30xRoundsPage";
+import { Ludo30xProfitLossPage } from "./pages/Ludo30xProfitLossPage";
+import { Ludo30xAuditAndOutboxPage } from "./pages/Ludo30xAuditAndOutboxPage";
 
 function App() {
   const [authChecked, setAuthChecked] = useState(false);
@@ -43,6 +48,7 @@ function App() {
   const [error, setError] = useState("");
   const settingsPageRef = useRef(null);
   const levelsPageRef = useRef(null);
+  const ludo30xPageRef = useRef(null);
 
   const loadDashboard = useCallback(async () => {
     const [summaryData, gamesData] = await Promise.all([
@@ -224,6 +230,13 @@ function App() {
         case "levels":
           await levelsPageRef.current?.refresh();
           break;
+        case "ludo30x-overview":
+        case "ludo30x-config":
+        case "ludo30x-rounds":
+        case "ludo30x-pnl":
+        case "ludo30x-ops":
+          await ludo30xPageRef.current?.refresh();
+          break;
         default:
           break;
       }
@@ -280,6 +293,11 @@ function App() {
     },
     levels: { title: "Game Levels", hint: "2-Player & 4-Player entry fees" },
     settings: { title: "Settings", hint: "Platform fee & monetization" },
+    "ludo30x-overview": { title: "LUDO 30X · Overview", hint: "Live exposure & table telemetry" },
+    "ludo30x-config": { title: "LUDO 30X · Configuration", hint: "Versioned limits & Model 1 lock" },
+    "ludo30x-rounds": { title: "LUDO 30X · Rounds & Bets", hint: "Outcomes, RNG hashes & slips" },
+    "ludo30x-pnl": { title: "LUDO 30X · Profit & Loss", hint: "Coins GGR, RTP & CSV reports" },
+    "ludo30x-ops": { title: "LUDO 30X · Ops & Audit", hint: "Auto Roll, Q4 Outbox & Audit logs" },
   }[activePage] || { title: "Admin", hint: "" };
 
   const operators = summary?.byOperator || dashboardSummary?.byOperator || [];
@@ -355,6 +373,9 @@ function App() {
               </svg>
               {refreshing ? "Refreshing…" : "Refresh"}
             </button>
+            <span className="hidden items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700 sm:inline-flex">
+              {admin.role || "VIEWER"}
+            </span>
             <span className="hidden items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent)] sm:inline-flex">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden />
               Live
@@ -363,14 +384,14 @@ function App() {
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {loading && activePage !== "settings" && activePage !== "levels" ? (
+          {loading && activePage !== "settings" && activePage !== "levels" && !activePage.startsWith("ludo30x-") ? (
             <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--color-line)] bg-white px-6 py-16 shadow-[var(--shadow-card)] animate-fade-up">
               <div className="h-9 w-9 animate-spin rounded-full border-2 border-[var(--color-line)] border-t-[var(--accent)]" />
               <p className="text-sm font-medium text-[var(--color-muted)]">Loading admin data…</p>
             </div>
           ) : null}
 
-          {error && activePage !== "settings" && activePage !== "levels" ? (
+          {error && activePage !== "settings" && activePage !== "levels" && !activePage.startsWith("ludo30x-") ? (
             <div className="rounded-2xl border border-rose-200 bg-rose-50 px-6 py-4 text-rose-800 shadow-sm animate-fade-up">
               <p className="font-semibold">Something went wrong</p>
               <p className="mt-1 text-sm text-rose-700">{error}</p>
@@ -463,6 +484,26 @@ function App() {
               ref={settingsPageRef}
               currency={summary?.currency || dashboardSummary?.currency || "INR"}
             />
+          ) : null}
+
+          {activePage === "ludo30x-overview" ? (
+            <Ludo30xOverviewPage ref={ludo30xPageRef} role={admin.role || "VIEWER"} />
+          ) : null}
+
+          {activePage === "ludo30x-config" ? (
+            <Ludo30xConfigPage ref={ludo30xPageRef} role={admin.role || "VIEWER"} />
+          ) : null}
+
+          {activePage === "ludo30x-rounds" ? (
+            <Ludo30xRoundsPage ref={ludo30xPageRef} />
+          ) : null}
+
+          {activePage === "ludo30x-pnl" ? (
+            <Ludo30xProfitLossPage ref={ludo30xPageRef} role={admin.role || "VIEWER"} />
+          ) : null}
+
+          {activePage === "ludo30x-ops" ? (
+            <Ludo30xAuditAndOutboxPage ref={ludo30xPageRef} role={admin.role || "VIEWER"} />
           ) : null}
         </main>
       </div>

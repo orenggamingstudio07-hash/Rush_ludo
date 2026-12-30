@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const { HttpError } = require("../errors/httpError");
+const { permissionsForRole, resolveAdminRole } = require("../middleware/requireRole");
 
 const ADMIN_ACCOUNTS_COLLECTION = "admin_accounts";
 const ADMIN_SESSIONS_COLLECTION = "admin_sessions";
@@ -10,6 +11,7 @@ const DEFAULT_ADMIN = {
   email: process.env.ADMIN_DEFAULT_EMAIL?.trim() || (isProduction ? "" : "admin@gmail.com"),
   password: process.env.ADMIN_DEFAULT_PASSWORD || (isProduction ? "" : "123456"),
   displayName: process.env.ADMIN_DEFAULT_DISPLAY_NAME?.trim() || "Admin",
+  role: "SUPER_ADMIN",
 };
 
 function normalizeEmail(email) {
@@ -43,15 +45,20 @@ function createSessionToken() {
 }
 
 function publicAdmin(admin) {
+  const role = resolveAdminRole(admin?.role);
   return {
     id: String(admin._id),
     email: admin.email,
     displayName: admin.displayName || "Admin",
+    role,
+    permissions: permissionsForRole(role),
+    disabled: Boolean(admin.disabled),
   };
 }
 
 class AdminAuthService {
   constructor(database) {
+    this.database = database;
     this.accounts = database.collection(ADMIN_ACCOUNTS_COLLECTION);
     this.sessions = database.collection(ADMIN_SESSIONS_COLLECTION);
   }
@@ -59,9 +66,35 @@ class AdminAuthService {
   async ensureIndexes() {
     await Promise.all([
       this.accounts.createIndex({ email: 1 }, { unique: true }),
+      this.accounts.createIndex({ role: 1, disabled: 1 }, { name: "idx_admin_accounts_role_disabled" }),
       this.sessions.createIndex({ token: 1 }, { unique: true }),
       this.sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     ]);
+
+    // Phase 7 Q7.2: backfill explicit default bootstrap admin to SUPER_ADMIN if role missing
+    const defaultEmail = normalizeEmail(DEFAULT_ADMIN.email);
+    if (defaultEmail) {
+      await this.accounts.updateOne(
+        { email: defaultEmail, $or: [{ role: { $exists: false } }, { role: null }] },
+        { $set: { role: "SUPER_ADMIN", disabled: false, updatedAt: new Date() } },
+      );
+    }
+
+    // Additive non-destructive LUDO 30X Phase 7 reporting indexes
+    await Promise.all([
+      this.database.collection("ludo30x_bets").createIndex(
+        { status: 1, settledAt: -1 },
+        { name: "idx_ludo30x_bets_status_settledAt" },
+      ),
+      this.database.collection("ludo30x_bets").createIndex(
+        { isAutoRoll: 1, createdAt: -1 },
+        { name: "idx_ludo30x_bets_isAutoRoll_createdAt" },
+      ),
+      this.database.collection("ludo30x_auto_rolls").createIndex(
+        { status: 1, updatedAt: -1 },
+        { name: "idx_ludo30x_autoroll_status_updatedAt" },
+      ),
+    ]).catch(() => {});
   }
 
   async seedDefaultAdmin() {
@@ -86,6 +119,8 @@ class AdminAuthService {
       email,
       passwordHash: hashPassword(DEFAULT_ADMIN.password),
       displayName: DEFAULT_ADMIN.displayName,
+      role: "SUPER_ADMIN",
+      disabled: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -112,22 +147,31 @@ class AdminAuthService {
       throw new HttpError(401, "INVALID_CREDENTIALS", "Invalid email or password.");
     }
 
+    if (admin.disabled === true) {
+      throw new HttpError(403, "ACCOUNT_DISABLED", "Admin account is disabled.");
+    }
+
     const now = new Date();
+    const role = resolveAdminRole(admin.role);
     const token = createSessionToken();
     const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
 
-    await this.sessions.insertOne({
-      token,
-      adminId: admin._id,
-      email: admin.email,
-      createdAt: now,
-      expiresAt,
-    });
+    await Promise.all([
+      this.sessions.insertOne({
+        token,
+        adminId: admin._id,
+        email: admin.email,
+        role,
+        createdAt: now,
+        expiresAt,
+      }),
+      this.accounts.updateOne({ _id: admin._id }, { $set: { lastLoginAt: now } }),
+    ]);
 
     return {
       token,
       expiresAt,
-      admin: publicAdmin(admin),
+      admin: publicAdmin({ ...admin, role }),
     };
   }
 
@@ -155,7 +199,7 @@ class AdminAuthService {
     }
 
     const admin = await this.accounts.findOne({ _id: session.adminId });
-    if (!admin) {
+    if (!admin || admin.disabled === true) {
       await this.sessions.deleteOne({ token });
       return null;
     }
