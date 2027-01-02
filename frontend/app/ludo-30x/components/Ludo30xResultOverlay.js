@@ -2,7 +2,7 @@
 
 import {
   formatCoins,
-  formatMultiplierFromBps,
+  formatOutcomeLabel,
   formatSignedCoins,
 } from "@/app/services/ludo30x/ludo30x-types";
 
@@ -59,9 +59,10 @@ export function Ludo30xResultOverlay({
             {bets.map((b) => (
               <div key={b.betId} className="l30x-list-row" style={{ flexDirection: "column", alignItems: "stretch", gap: "0.25rem" }}>
                 {(b.selections ?? []).map((sel, idx) => (
-                  <div key={`${sel.color}-${idx}`} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.76rem" }}>
+                  <div key={`${sel.color}-${idx}`} style={{ display: "flex", justifyContent: "space-between", fontSize: "0.76rem", gap: "0.5rem" }}>
                     <span>
-                      {sel.color} ({formatCoins(sel.stakeCoins)}) · {formatMultiplierFromBps(sel.multiplierBps)}
+                      <strong>{sel.color}</strong> ({formatCoins(sel.stakeCoins)}) →{" "}
+                      {formatOutcomeLabel(sel.outcomeCode) || `${(Number(sel.multiplierBps ?? 0) / 10000).toFixed(1)}x`}
                     </span>
                     <strong>{formatCoins(sel.allocatedPayoutCoins ?? sel.grossPayoutCoins ?? 0)}</strong>
                   </div>

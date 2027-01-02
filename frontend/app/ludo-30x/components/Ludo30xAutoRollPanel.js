@@ -16,6 +16,7 @@ export function Ludo30xAutoRollPanel({
   tableEnabled = true,
   busy = false,
   feedback = null,
+  embedded = false,
   onStartAutoRoll = () => {},
   onStopAutoRoll = () => {},
 }) {
@@ -44,17 +45,23 @@ export function Ludo30xAutoRollPanel({
   }
 
   return (
-    <section className="l30x-card" aria-label="Auto Roll Configuration" style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-        <h2 className="l30x-card-title">Auto Roll (Server Managed)</h2>
-        {autoRoll?.status ? (
-          <span
-            className={`l30x-status-pill ${isActive ? "is-open" : "is-locked"}`}
-          >
-            {autoRoll.status}
-          </span>
-        ) : null}
-      </div>
+    <section
+      className={embedded ? "l30x-embedded-panel" : "l30x-card"}
+      aria-label="Auto Roll Configuration"
+      style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}
+    >
+      {!embedded || autoRoll?.status ? (
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+          <h2 className="l30x-card-title">Auto Roll (Server Managed)</h2>
+          {autoRoll?.status ? (
+            <span
+              className={`l30x-status-pill ${isActive ? "is-open" : "is-locked"}`}
+            >
+              {autoRoll.status}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       {isActive && autoRoll ? (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
@@ -95,34 +102,30 @@ export function Ludo30xAutoRollPanel({
           </button>
         </div>
       ) : (
-        <form onSubmit={handleStartSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-          <div style={{ fontSize: "0.74rem", color: "#b7d7c9", lineHeight: 1.4 }}>
-            Auto Roll activates from the <strong>next eligible betting round</strong> using your current slip ({hasValidSlip ? `${formatCoins(pendingValidation.totalStake)} coins/round` : "select zone & chip above"}). Unlimited is capped at 500 rounds by the server.
+        <form onSubmit={handleStartSubmit} style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+          <div style={{ fontSize: "0.72rem", color: "#b7d7c9", lineHeight: 1.3 }}>
+            Starts next round ({hasValidSlip ? `${formatCoins(pendingValidation.totalStake)} coins/round` : "select a color bet above"}). Max 500 rounds.
           </div>
 
-          <div>
-            <span style={{ display: "block", fontSize: "0.72rem", color: "#f6df98", marginBottom: "0.3rem", fontWeight: 700 }}>
-              Round Preset
-            </span>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "0.4rem" }}>
-              {PRESET_OPTIONS.map((opt) => {
-                const active = selectedRounds === opt.value;
-                return (
-                  <button
-                    key={String(opt.value)}
-                    type="button"
-                    className={`l30x-tab-btn ${active ? "is-active" : ""}`.trim()}
-                    onClick={() => setSelectedRounds(opt.value)}
-                    disabled={busy}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "0.35rem" }}>
+            {PRESET_OPTIONS.map((opt) => {
+              const active = selectedRounds === opt.value;
+              return (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  className={`l30x-tab-btn ${active ? "is-active" : ""}`.trim()}
+                  style={{ minHeight: "36px" }}
+                  onClick={() => setSelectedRounds(opt.value)}
+                  disabled={busy}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
 
-          <label htmlFor="l30x-stop-on-crown" style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.78rem", cursor: "pointer", minHeight: "44px" }}>
+          <label htmlFor="l30x-stop-on-crown" style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.76rem", cursor: "pointer", minHeight: "28px" }}>
             <input
               id="l30x-stop-on-crown"
               name="stopOnCrown"
@@ -131,12 +134,12 @@ export function Ludo30xAutoRollPanel({
               onChange={(e) => setStopOnCrown(e.target.checked)}
               disabled={busy}
             />
-            <span>Stop automatically if Crown 30X hits</span>
+            <span>Stop if Crown 30X hits</span>
           </label>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
-            <label htmlFor="l30x-stop-win-amount" style={{ fontSize: "0.72rem", color: "#b7d7c9" }}>
-              Stop on Win &gt;= (optional)
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.45rem" }}>
+            <label htmlFor="l30x-stop-win-amount" style={{ fontSize: "0.7rem", color: "#b7d7c9" }}>
+              Stop Win ≥
               <input
                 id="l30x-stop-win-amount"
                 name="stopOnWinAmount"
@@ -145,14 +148,14 @@ export function Ludo30xAutoRollPanel({
                 step="10"
                 placeholder="e.g. 5000"
                 className="l30x-input"
-                style={{ marginTop: "0.25rem" }}
+                style={{ marginTop: "0.18rem", minHeight: "36px" }}
                 value={stopOnWinAmount}
                 onChange={(e) => setStopOnWinAmount(e.target.value)}
                 disabled={busy}
               />
             </label>
-            <label htmlFor="l30x-stop-loss-limit" style={{ fontSize: "0.72rem", color: "#b7d7c9" }}>
-              Stop Loss Limit (optional)
+            <label htmlFor="l30x-stop-loss-limit" style={{ fontSize: "0.7rem", color: "#b7d7c9" }}>
+              Stop Loss ≥
               <input
                 id="l30x-stop-loss-limit"
                 name="stopLossLimit"
@@ -161,7 +164,7 @@ export function Ludo30xAutoRollPanel({
                 step="10"
                 placeholder="e.g. 2000"
                 className="l30x-input"
-                style={{ marginTop: "0.25rem" }}
+                style={{ marginTop: "0.18rem", minHeight: "36px" }}
                 value={stopLossLimit}
                 onChange={(e) => setStopLossLimit(e.target.value)}
                 disabled={busy}

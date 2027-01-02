@@ -3,6 +3,7 @@
 import {
   formatCoins,
   formatMultiplierFromBps,
+  formatOutcomeLabel,
   formatSignedCoins,
   normalizeBetRecord,
 } from "@/app/services/ludo30x/ludo30x-types";
@@ -56,8 +57,12 @@ export function Ludo30xBetHistory({
             <div style={{ fontSize: "0.74rem", color: "#d7eee4" }}>
               {bet.selections
                 .map((sel) => {
-                  const multText = sel.multiplierBps !== null ? ` (${formatMultiplierFromBps(sel.multiplierBps)})` : "";
-                  return `${sel.color} ${formatCoins(sel.stakeCoins)}${multText}`;
+                  const reason = sel.outcomeCode
+                    ? ` → ${formatOutcomeLabel(sel.outcomeCode)}`
+                    : sel.multiplierBps !== null
+                      ? ` (${formatMultiplierFromBps(sel.multiplierBps)})`
+                      : "";
+                  return `${sel.color} ${formatCoins(sel.stakeCoins)}${reason}`;
                 })
                 .join(" · ")}
             </div>

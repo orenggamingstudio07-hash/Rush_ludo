@@ -26,12 +26,13 @@ export function GoldStarIcon({ className = "l30x-star-svg" }) {
 }
 
 /**
- * Renders one board multiplier/star/blank cell inside LUDO 30X arms.
- * Visual placement and multiplier text mirror the fixed Model 1 reference artwork.
+ * Renders one board multiplier/star/blank cell inside LUDO 30X arms,
+ * including a subtle dice-sum trigger hint so players immediately understand why each tile pays.
  */
 export function Ludo30xMultiplierTile({
   kind = "white", // "white" | "green" | "star" | "blank"
   label = "",
+  hint = "",
   orientation = "vertical", // "vertical" | "horizontal"
   highlighted = false,
   tileId = "",
@@ -48,25 +49,35 @@ export function Ludo30xMultiplierTile({
       className={`l30x-tile ${toneClass} ${highlighted ? "is-highlighted" : ""}`.trim()}
       aria-label={
         kind === "star"
-          ? "Gold Star 1.0x stake return"
+          ? "Gold Star 1.0x stake return on dice sum 6 or 8"
           : kind === "blank"
-            ? "Blank tile 0.0x"
-            : `${label} multiplier tile`
+            ? "Blank tile 0.0x on dice sum 3, 4, 5, or 7"
+            : `${label} multiplier tile${hint ? ` on dice ${hint}` : ""}`
       }
       title={
         kind === "star"
-          ? "Gold Star: 1.0x gross return of stake"
+          ? "Gold Star: 1.0x stake back on dice sum 6 or 8"
           : kind === "blank"
-            ? "Blank: 0.0x"
-            : `${label}`
+            ? "Blank: 0x on dice sum 3, 4, 5, or 7"
+            : `${label}${hint ? ` (Dice sum ${hint})` : ""}`
       }
     >
       {kind === "star" ? (
-        <GoldStarIcon />
+        <div className="l30x-tile-stack">
+          <GoldStarIcon />
+          {hint ? <span className="l30x-tile-hint is-dark">{hint}</span> : null}
+        </div>
       ) : kind === "blank" ? (
-        <span aria-hidden="true">&nbsp;</span>
+        <span className="l30x-tile-hint is-muted">{hint || "\u00A0"}</span>
       ) : (
-        <span className={labelClass}>{label}</span>
+        <div className="l30x-tile-stack">
+          <span className={labelClass}>{label}</span>
+          {hint ? (
+            <span className={`l30x-tile-hint ${kind === "green" ? "is-light" : "is-dark"}`.trim()}>
+              {hint}
+            </span>
+          ) : null}
+        </div>
       )}
     </div>
   );

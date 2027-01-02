@@ -5,9 +5,9 @@ import {
   LUDO30X_COLORS,
   normalizeBetRecord,
   ZONE_COLOR_META,
+  ZONE_NEIGHBORS,
 } from "@/app/services/ludo30x/ludo30x-types";
 import { Ludo30xChipSelector } from "./Ludo30xChipSelector";
-import { Ludo30xBetSummary } from "./Ludo30xBetSummary";
 
 export function Ludo30xBettingPanel({
   config,
@@ -20,46 +20,44 @@ export function Ludo30xBettingPanel({
   validation,
   placingBet = false,
   canRetryTimeout = false,
-  betFeedback = null, // { type: "error" | "success" | "info", message: string }
+  canRebet = false,
+  betFeedback = null,
+  autoRollActive = false,
+  autoRollRemaining = 0,
+  betHistoryCount = 0,
   onSelectZone = () => {},
   onSelectChip = () => {},
   onAddStakeToColor = () => {},
-  onClearColor = () => {},
   onClearSlip = () => {},
+  onRebet = () => {},
   onPlaceBet = () => {},
+  onOpenAutoRoll = () => {},
+  onOpenActivity = () => {},
 }) {
   const isRoundOpen = round?.status === "BETTING_OPEN";
   const isTableEnabled = Boolean(config?.enabled);
   const controlsDisabled = !isTableEnabled || !isRoundOpen || placingBet;
 
   const placedNormalized = (yourBets ?? []).map(normalizeBetRecord).filter(Boolean);
-  const existingRoundStake = placedNormalized
-    .filter((b) => b.status === "PLACED")
-    .reduce((acc, b) => acc + b.totalStake, 0);
-
   const placedByColor = { RED: 0, GREEN: 0, BLUE: 0, YELLOW: 0 };
+  let roundPlacedTotal = 0;
   for (const bet of placedNormalized) {
     if (bet.status !== "PLACED") continue;
     for (const sel of bet.selections) {
       placedByColor[sel.color] = (placedByColor[sel.color] ?? 0) + sel.stakeCoins;
+      roundPlacedTotal += sel.stakeCoins;
     }
   }
 
+  const totalStake = validation?.totalStake ?? 0;
+  const maxEstimated = validation?.maxEstimatedPayout ?? 0;
   const canSubmit = !controlsDisabled && Boolean(validation?.valid);
+  const showRebet = totalStake === 0 && canRebet && !controlsDisabled;
+  const activeNeighborHint = selectedZone && ZONE_NEIGHBORS[selectedZone];
 
   return (
-    <section className="l30x-card" aria-label="Betting Controls" style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-        <h2 className="l30x-card-title">Place Bet</h2>
-        <span style={{ fontSize: "0.72rem", color: isRoundOpen ? "#7ef7c5" : "#fde68a", fontWeight: 700 }}>
-          {!isTableEnabled
-            ? "Table Disabled"
-            : isRoundOpen
-              ? "Tap zone to add chip"
-              : "Betting Closed"}
-        </span>
-      </div>
-
+    <section className="l30x-card l30x-betting-card" aria-label="Single Screen Betting Controls">
+      {/* Row 1: Casino-styled 6 Chips */}
       <Ludo30xChipSelector
         chips={config?.chipValues}
         selectedChip={selectedChip}
@@ -67,127 +65,141 @@ export function Ludo30xBettingPanel({
         onSelectChip={onSelectChip}
       />
 
-      {/* Four Zone Selectors */}
+      {/* Row 2: Tinted Glossy 4 Color Bet Pads */}
       <div className="l30x-color-grid">
         {LUDO30X_COLORS.map((color) => {
           const meta = ZONE_COLOR_META[color];
           const pending = Number(pendingStakes?.[color] ?? 0);
           const placed = Number(placedByColor[color] ?? 0);
-          const isActive = pending > 0 || selectedZone === color;
+          const isActive = pending > 0 || placed > 0 || selectedZone === color;
 
           return (
-            <div key={color} style={{ display: "flex", gap: "0.3rem", alignItems: "stretch" }}>
-              <button
-                type="button"
-                className={`l30x-color-btn ${isActive ? "is-active" : ""}`.trim()}
-                style={{ flex: 1, borderLeft: `4px solid ${meta.accent}` }}
-                disabled={controlsDisabled}
-                onClick={() => {
-                  onSelectZone(color);
-                  onAddStakeToColor(color, selectedChip);
-                }}
-              >
-                <span className="l30x-color-btn-top">
-                  <span>{meta.shortLabel}</span>
-                  <span>+{formatCoins(selectedChip)}</span>
-                </span>
-                <span className="l30x-color-btn-sub">
-                  {pending > 0 ? `Slip: ${formatCoins(pending)}` : "Tap to bet"}
-                  {placed > 0 ? ` · Live: ${formatCoins(placed)}` : ""}
-                </span>
-              </button>
-
-              {pending > 0 ? (
-                <button
-                  type="button"
-                  className="l30x-secondary-btn"
-                  style={{ padding: "0 0.55rem", minWidth: "44px" }}
-                  disabled={controlsDisabled}
-                  onClick={() => onClearColor(color)}
-                  aria-label={`Clear ${color} pending stake`}
-                  title={`Clear ${color}`}
-                >
-                  ✕
-                </button>
-              ) : null}
-            </div>
+            <button
+              key={color}
+              type="button"
+              className={`l30x-color-btn tone-${color} ${pending > 0 ? "has-pending" : ""} ${isActive ? "is-active" : ""}`.trim()}
+              disabled={controlsDisabled}
+              onClick={() => {
+                onSelectZone(color);
+                onAddStakeToColor(color, selectedChip);
+              }}
+              aria-label={`${meta.shortLabel} bet button`}
+            >
+              <span className="l30x-color-btn-top">
+                <span className={`l30x-zone-dot dot-${color}`} />
+                <span>{meta.shortLabel}</span>
+              </span>
+              <span className="l30x-color-btn-sub">
+                {pending > 0
+                  ? `+${formatCoins(pending)}`
+                  : placed > 0
+                    ? `✓ ${formatCoins(placed)}`
+                    : `+${formatCoins(selectedChip)}`}
+              </span>
+            </button>
           );
         })}
       </div>
 
-      <Ludo30xBetSummary
-        validation={validation}
-        existingRoundStake={existingRoundStake}
-        maxTotalBetPerRound={config?.maxTotalBetPerRound ?? 25000}
-        maxPayoutPerBet={config?.maxPayoutPerBet ?? 300000}
-      />
+      {/* Live status / confirmed round bets / selected-color payout hint */}
+      <div className="l30x-micro-status" role="status">
+        {betFeedback?.message ? (
+          <span
+            className={
+              betFeedback.type === "error"
+                ? "is-error-text"
+                : betFeedback.type === "success"
+                  ? "is-success-text"
+                  : "is-info-text"
+            }
+          >
+            {betFeedback.message}
+          </span>
+        ) : validation && !validation.valid && validation.selections.length > 0 && validation.reason ? (
+          <span className="is-error-text">{validation.reason}</span>
+        ) : availableBalance !== null && availableBalance < (config?.minBet ?? 10) ? (
+          <span className="is-error-text">Balance below min bet ({formatCoins(config?.minBet ?? 10)})</span>
+        ) : totalStake > 0 ? (
+          <span>
+            Slip: <strong>{formatCoins(totalStake)}</strong> · Max 30X:{" "}
+            <strong style={{ color: "#f5d77a" }}>{formatCoins(maxEstimated)}</strong>
+            {roundPlacedTotal > 0 ? ` · Live: ${formatCoins(roundPlacedTotal)}` : ""}
+          </span>
+        ) : roundPlacedTotal > 0 ? (
+          <span className="is-success-text">
+            Live this round:{" "}
+            {LUDO30X_COLORS.filter((c) => placedByColor[c] > 0)
+              .map((c) => `${c} ${formatCoins(placedByColor[c])}`)
+              .join(" · ")}
+          </span>
+        ) : activeNeighborHint ? (
+          <span>
+            <strong>{selectedZone}</strong> wins 1.1x–30X · {activeNeighborHint.vertical}/{activeNeighborHint.horizontal} = Arm bonus
+          </span>
+        ) : null}
+      </div>
 
-      {betFeedback?.message ? (
-        <div
-          className={`l30x-banner ${
-            betFeedback.type === "error"
-              ? "is-error"
-              : betFeedback.type === "success"
-                ? "is-success"
-                : "is-info"
-          }`.trim()}
-          role="status"
-        >
-          {betFeedback.message}
-        </div>
-      ) : null}
-
+      {/* Row 3: Clear or Rebet + Primary Place Bet CTA + Mobile Quick Drawers */}
       <div className="l30x-action-row">
+        {showRebet ? (
+          <button
+            type="button"
+            className="l30x-secondary-btn l30x-compact-btn l30x-rebet-btn"
+            onClick={onRebet}
+            aria-label="Repeat last round bet"
+            title="Load your last round selections"
+          >
+            ↺ Rebet
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="l30x-secondary-btn l30x-compact-btn"
+            disabled={placingBet || totalStake === 0}
+            onClick={onClearSlip}
+            aria-label="Clear pending bet slip"
+          >
+            Clear
+          </button>
+        )}
+
         <button
           type="button"
-          className="l30x-secondary-btn"
-          disabled={placingBet || (validation?.totalStake ?? 0) === 0}
-          onClick={onClearSlip}
-        >
-          Clear
-        </button>
-        <button
-          type="button"
-          className="l30x-primary-btn"
+          className={`l30x-primary-btn ${canSubmit ? "is-ready" : ""}`.trim()}
           disabled={!canSubmit}
           onClick={onPlaceBet}
         >
           {placingBet
-            ? "Placing Bet..."
+            ? "Placing..."
             : canRetryTimeout
-              ? `Retry Safe (${formatCoins(validation?.totalStake ?? 0)})`
+              ? `Retry (${formatCoins(totalStake)})`
               : !isRoundOpen
-                ? "Waiting for Next Round"
-                : validation?.totalStake > 0
-                  ? `Place Bet · ${formatCoins(validation.totalStake)} coins`
-                  : "Select Zone & Chip"}
+                ? "Wait Next Round"
+                : totalStake > 0
+                  ? `Place Bet · ${formatCoins(totalStake)}`
+                  : "Tap Color to Bet"}
+        </button>
+
+        <button
+          type="button"
+          className={`l30x-secondary-btn l30x-compact-btn l30x-mobile-only ${autoRollActive ? "is-auto-on" : ""}`.trim()}
+          onClick={onOpenAutoRoll}
+          aria-label="Auto Roll settings"
+          title="Auto Roll"
+        >
+          {autoRollActive ? `⚡${autoRollRemaining}` : "⚡Auto"}
+        </button>
+
+        <button
+          type="button"
+          className="l30x-secondary-btn l30x-compact-btn l30x-mobile-only"
+          onClick={onOpenActivity}
+          aria-label="Bets, rounds and players"
+          title="History & Players"
+        >
+          📜{betHistoryCount > 0 ? betHistoryCount : ""}
         </button>
       </div>
-
-      {availableBalance !== null && availableBalance < (config?.minBet ?? 10) ? (
-        <div className="l30x-banner is-error">
-          Balance below minimum bet ({formatCoins(config?.minBet ?? 10)} coins).
-        </div>
-      ) : null}
-
-      {placedNormalized.length > 0 ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", marginTop: "0.15rem" }}>
-          <span className="l30x-card-title" style={{ fontSize: "0.72rem" }}>Confirmed Round Bets</span>
-          {placedNormalized.map((bet) => (
-            <div key={bet.betId} className="l30x-list-row">
-              <div>
-                <div style={{ fontWeight: 800, color: "#fff7d6" }}>
-                  {bet.selections.map((s) => `${s.color} ${formatCoins(s.stakeCoins)}`).join(" · ")}
-                </div>
-                <div style={{ fontSize: "0.68rem", color: "#9dc5b5" }}>
-                  {bet.isAutoRoll ? "Auto Roll" : "Manual"} · {bet.status}
-                </div>
-              </div>
-              <strong style={{ color: "#f5d77a" }}>{formatCoins(bet.totalStake)}</strong>
-            </div>
-          ))}
-        </div>
-      ) : null}
     </section>
   );
 }

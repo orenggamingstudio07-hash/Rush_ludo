@@ -15,9 +15,9 @@ const uiFont = Manrope({
 });
 
 export const metadata = {
-  title: "Rush Ludo",
+  title: "LUDO 30X | Rush Ludo",
   description:
-    "Realtime Rush Ludo game with wallet pots, public rooms, private rooms, and bot fill support.",
+    "Realtime LUDO 30X Crown multiplier casino game in Guest Local-Coin mode.",
 };
 
 export const viewport = {

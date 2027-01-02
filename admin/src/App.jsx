@@ -1,94 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fetchAdminSession,
-  fetchGames,
-  fetchSummary,
-  fetchUsers,
   loginAdmin,
   logoutAdmin,
 } from "./api/client";
-import { GameDetailModal } from "./components/GameDetailModal";
 import { Sidebar } from "./components/Sidebar";
-import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
-import { PlatformsPage } from "./pages/PlatformsPage";
-import { ProfitLossPage } from "./pages/ProfitLossPage";
-import { TournamentsPage } from "./pages/TournamentsPage";
-import { CreateTournamentPage } from "./pages/CreateTournamentPage";
-import { LevelsPage } from "./pages/LevelsPage";
-import { SettingsPage } from "./pages/SettingsPage";
 import { Ludo30xOverviewPage } from "./pages/Ludo30xOverviewPage";
 import { Ludo30xConfigPage } from "./pages/Ludo30xConfigPage";
 import { Ludo30xRoundsPage } from "./pages/Ludo30xRoundsPage";
 import { Ludo30xProfitLossPage } from "./pages/Ludo30xProfitLossPage";
 import { Ludo30xAuditAndOutboxPage } from "./pages/Ludo30xAuditAndOutboxPage";
 
+const DEFAULT_PAGE = "ludo30x-overview";
+
+const PAGE_META = {
+  "ludo30x-overview": { title: "LUDO 30X · Overview", hint: "Live exposure & table telemetry" },
+  "ludo30x-config": { title: "LUDO 30X · Configuration", hint: "Versioned limits & Model 1 lock" },
+  "ludo30x-rounds": { title: "LUDO 30X · Rounds & Bets", hint: "Outcomes, RNG hashes & slips" },
+  "ludo30x-pnl": { title: "LUDO 30X · Profit & Loss", hint: "Coins GGR, RTP & CSV reports" },
+  "ludo30x-ops": { title: "LUDO 30X · Ops & Audit", hint: "Auto Roll, Q4 Outbox & Audit logs" },
+};
+
 function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [admin, setAdmin] = useState(null);
-  const [activePage, setActivePage] = useState("dashboard");
-  const [profitLossSection, setProfitLossSection] = useState("games");
-  const [playerFilter, setPlayerFilter] = useState("all");
-  const [operatorFilter, setOperatorFilter] = useState("all");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [activePage, setActivePage] = useState(DEFAULT_PAGE);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [summary, setSummary] = useState(null);
-  const [dashboardSummary, setDashboardSummary] = useState(null);
-  const [games, setGames] = useState([]);
-  const [dashboardGames, setDashboardGames] = useState([]);
-  const [gamesPagination, setGamesPagination] = useState(null);
-  const [users, setUsers] = useState([]);
-  const [usersPagination, setUsersPagination] = useState(null);
-  const [selectedGame, setSelectedGame] = useState(null);
-  const [editingTournament, setEditingTournament] = useState(null);
-  const [selectedTournamentId, setSelectedTournamentId] = useState(null);
-  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const settingsPageRef = useRef(null);
-  const levelsPageRef = useRef(null);
   const ludo30xPageRef = useRef(null);
-
-  const loadDashboard = useCallback(async () => {
-    const [summaryData, gamesData] = await Promise.all([
-      fetchSummary("all", "all"),
-      fetchGames(1, 20, "all", "all"),
-    ]);
-    setDashboardSummary(summaryData);
-    setDashboardGames(gamesData.data);
-  }, []);
-
-  const loadProfitLossData = useCallback(async (
-    page = 1,
-    filter = "all",
-    operatorId = "all",
-    from = "",
-    to = "",
-  ) => {
-    const [summaryData, gamesData, usersData] = await Promise.all([
-      fetchSummary(filter, operatorId, from, to),
-      fetchGames(page, 20, filter, operatorId, from, to),
-      fetchUsers(1, 20, filter, operatorId, from, to),
-    ]);
-    setSummary(summaryData);
-    setGames(gamesData.data);
-    setGamesPagination(gamesData.pagination);
-    setUsers(usersData.data);
-    setUsersPagination(usersData.pagination);
-  }, []);
-
-  const loadGames = useCallback(async (page = 1) => {
-    const result = await fetchGames(page, 20, playerFilter, operatorFilter, dateFrom, dateTo);
-    setGames(result.data);
-    setGamesPagination(result.pagination);
-  }, [playerFilter, operatorFilter, dateFrom, dateTo]);
-
-  const loadUsers = useCallback(async (page = 1) => {
-    const result = await fetchUsers(page, 20, playerFilter, operatorFilter, dateFrom, dateTo);
-    setUsers(result.data);
-    setUsersPagination(result.pagination);
-  }, [playerFilter, operatorFilter, dateFrom, dateTo]);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,130 +57,21 @@ function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!admin) {
-      return undefined;
-    }
-
-    let cancelled = false;
-
-    async function loadInitialData() {
-      setLoading(true);
-      setError("");
-
-      try {
-        await Promise.all([loadDashboard(), loadProfitLossData(1, "all", "all")]);
-      } catch (loadError) {
-        if (!cancelled) {
-          if (loadError.status === 401) {
-            setAdmin(null);
-            return;
-          }
-          setError(loadError.message || "Failed to load admin data.");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadInitialData();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [admin, loadDashboard, loadProfitLossData]);
-
-  const reloadFilteredProfitLoss = async (
-    nextPlayerFilter,
-    nextOperatorFilter,
-    nextDateFrom = dateFrom,
-    nextDateTo = dateTo,
-  ) => {
-    setLoading(true);
-    setError("");
-
-    try {
-      await loadProfitLossData(1, nextPlayerFilter, nextOperatorFilter, nextDateFrom, nextDateTo);
-    } catch (loadError) {
-      if (loadError.status === 401) {
-        setAdmin(null);
-        return;
-      }
-      setError(loadError.message || "Failed to filter profit & loss data.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handlePlayerFilterChange = async (nextFilter) => {
-    setPlayerFilter(nextFilter);
-    await reloadFilteredProfitLoss(nextFilter, operatorFilter, dateFrom, dateTo);
-  };
-
-  const handleOperatorFilterChange = async (nextOperator) => {
-    setOperatorFilter(nextOperator);
-    await reloadFilteredProfitLoss(playerFilter, nextOperator, dateFrom, dateTo);
-  };
-
-  const handleDateFilterChange = async (nextDateFrom, nextDateTo) => {
-    setDateFrom(nextDateFrom);
-    setDateTo(nextDateTo);
-    await reloadFilteredProfitLoss(playerFilter, operatorFilter, nextDateFrom, nextDateTo);
-  };
-
-  const openProfitLossForOperator = async (operatorId = "all") => {
-    setActivePage("profit-loss");
-    setProfitLossSection("games");
-    setOperatorFilter(operatorId);
-    await reloadFilteredProfitLoss(playerFilter, operatorId);
-  };
-
   const handleLogin = async ({ email, password }) => {
     const result = await loginAdmin({ email, password });
     setAdmin(result.admin);
-    setActivePage("dashboard");
+    setActivePage(DEFAULT_PAGE);
     setError("");
   };
 
-  const refreshPage = useCallback(async (page) => {
+  const refreshPage = useCallback(async () => {
     if (refreshing) return;
 
     setRefreshing(true);
     setError("");
 
     try {
-      switch (page) {
-        case "dashboard":
-        case "platforms":
-          await loadDashboard();
-          break;
-        case "profit-loss":
-          await loadProfitLossData(
-            gamesPagination?.page ?? 1,
-            playerFilter,
-            operatorFilter,
-            dateFrom,
-            dateTo,
-          );
-          break;
-        case "settings":
-          await settingsPageRef.current?.refresh();
-          break;
-        case "levels":
-          await levelsPageRef.current?.refresh();
-          break;
-        case "ludo30x-overview":
-        case "ludo30x-config":
-        case "ludo30x-rounds":
-        case "ludo30x-pnl":
-        case "ludo30x-ops":
-          await ludo30xPageRef.current?.refresh();
-          break;
-        default:
-          break;
-      }
+      await ludo30xPageRef.current?.refresh();
     } catch (loadError) {
       if (loadError.status === 401) {
         setAdmin(null);
@@ -249,58 +81,20 @@ function App() {
     } finally {
       setRefreshing(false);
     }
-  }, [
-    refreshing,
-    loadDashboard,
-    loadProfitLossData,
-    gamesPagination?.page,
-    playerFilter,
-    operatorFilter,
-    dateFrom,
-    dateTo,
-  ]);
-
-  const handleRefreshActivePage = () => refreshPage(activePage);
+  }, [refreshing]);
 
   const handleNavigate = (page) => {
-    if (page === "create-tournament") {
-      setEditingTournament(null);
-    }
     setActivePage(page);
-    void refreshPage(page);
+    setError("");
   };
 
   const handleLogout = async () => {
     await logoutAdmin();
     setAdmin(null);
-    setSummary(null);
-    setDashboardSummary(null);
-    setGames([]);
-    setDashboardGames([]);
-    setUsers([]);
-    setSelectedGame(null);
     setError("");
   };
 
-  const pageMeta = {
-    dashboard: { title: "Dashboard", hint: "Live overview" },
-    platforms: { title: "Platforms", hint: "Per-partner breakdown" },
-    "profit-loss": { title: "Profit & Loss", hint: "Games, users & filters" },
-    tournaments: { title: "Tournaments", hint: "Registration, brackets & rewards" },
-    "create-tournament": {
-      title: editingTournament ? "Edit Tournament" : "Create Tournament",
-      hint: "Configure, preview & publish",
-    },
-    levels: { title: "Game Levels", hint: "2-Player & 4-Player entry fees" },
-    settings: { title: "Settings", hint: "Platform fee & monetization" },
-    "ludo30x-overview": { title: "LUDO 30X · Overview", hint: "Live exposure & table telemetry" },
-    "ludo30x-config": { title: "LUDO 30X · Configuration", hint: "Versioned limits & Model 1 lock" },
-    "ludo30x-rounds": { title: "LUDO 30X · Rounds & Bets", hint: "Outcomes, RNG hashes & slips" },
-    "ludo30x-pnl": { title: "LUDO 30X · Profit & Loss", hint: "Coins GGR, RTP & CSV reports" },
-    "ludo30x-ops": { title: "LUDO 30X · Ops & Audit", hint: "Auto Roll, Q4 Outbox & Audit logs" },
-  }[activePage] || { title: "Admin", hint: "" };
-
-  const operators = summary?.byOperator || dashboardSummary?.byOperator || [];
+  const pageMeta = PAGE_META[activePage] || { title: "LUDO 30X Admin", hint: "" };
 
   if (!authChecked) {
     return (
@@ -351,7 +145,7 @@ function App() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={handleRefreshActivePage}
+              onClick={refreshPage}
               disabled={refreshing}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-line)] bg-white px-3 py-1.5 text-xs font-semibold text-[var(--color-ink)] shadow-sm transition-colors hover:bg-[#f4f7f5] disabled:cursor-not-allowed disabled:opacity-50"
               aria-label={`Refresh ${pageMeta.title}`}
@@ -384,106 +178,11 @@ function App() {
         </header>
 
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {loading && activePage !== "settings" && activePage !== "levels" && !activePage.startsWith("ludo30x-") ? (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--color-line)] bg-white px-6 py-16 shadow-[var(--shadow-card)] animate-fade-up">
-              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[var(--color-line)] border-t-[var(--accent)]" />
-              <p className="text-sm font-medium text-[var(--color-muted)]">Loading admin data…</p>
-            </div>
-          ) : null}
-
-          {error && activePage !== "settings" && activePage !== "levels" && !activePage.startsWith("ludo30x-") ? (
-            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-6 py-4 text-rose-800 shadow-sm animate-fade-up">
+          {error ? (
+            <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-6 py-4 text-rose-800 shadow-sm animate-fade-up">
               <p className="font-semibold">Something went wrong</p>
               <p className="mt-1 text-sm text-rose-700">{error}</p>
             </div>
-          ) : null}
-
-          {!loading && !error && activePage === "dashboard" ? (
-            <DashboardPage
-              summary={dashboardSummary}
-              recentGames={dashboardGames.slice(0, 6)}
-              operators={(dashboardSummary?.byOperator || []).slice(0, 4)}
-              onOpenProfitLoss={() => openProfitLossForOperator("all")}
-              onOpenPlatforms={() => setActivePage("platforms")}
-              onSelectOperator={(operatorId) => openProfitLossForOperator(operatorId)}
-              onSelectGame={setSelectedGame}
-            />
-          ) : null}
-
-          {!loading && !error && activePage === "platforms" ? (
-            <PlatformsPage
-              operators={operators}
-              currency={summary?.currency || dashboardSummary?.currency || "INR"}
-              selectedOperatorId={operatorFilter === "all" ? null : operatorFilter}
-              onSelectOperator={(operatorId) => openProfitLossForOperator(operatorId)}
-              onOpenProfitLoss={openProfitLossForOperator}
-            />
-          ) : null}
-
-          {!loading && !error && activePage === "profit-loss" ? (
-            <ProfitLossPage
-              section={profitLossSection}
-              onSectionChange={setProfitLossSection}
-              playerFilter={playerFilter}
-              onPlayerFilterChange={handlePlayerFilterChange}
-              operatorFilter={operatorFilter}
-              onOperatorFilterChange={handleOperatorFilterChange}
-              dateFrom={dateFrom}
-              dateTo={dateTo}
-              onDateFilterChange={handleDateFilterChange}
-              operators={operators}
-              summary={summary}
-              games={games}
-              gamesPagination={gamesPagination}
-              onGamesPageChange={loadGames}
-              users={users}
-              usersPagination={usersPagination}
-              onUsersPageChange={loadUsers}
-              onSelectGame={setSelectedGame}
-            />
-          ) : null}
-
-          {activePage === "tournaments" ? (
-            <TournamentsPage
-              initialSelectedId={selectedTournamentId}
-              onCreateNew={() => {
-                setEditingTournament(null);
-                setActivePage("create-tournament");
-              }}
-              onEditDraft={(tournament) => {
-                setEditingTournament(tournament);
-                setActivePage("create-tournament");
-              }}
-            />
-          ) : null}
-
-          {activePage === "create-tournament" ? (
-            <CreateTournamentPage
-              editingTournament={editingTournament}
-              onDone={(tournamentId) => {
-                setEditingTournament(null);
-                setSelectedTournamentId(tournamentId);
-                setActivePage("tournaments");
-              }}
-              onCancel={() => {
-                setEditingTournament(null);
-                setActivePage("tournaments");
-              }}
-            />
-          ) : null}
-
-          {activePage === "levels" ? (
-            <LevelsPage
-              ref={levelsPageRef}
-              currency={summary?.currency || dashboardSummary?.currency || "INR"}
-            />
-          ) : null}
-
-          {activePage === "settings" ? (
-            <SettingsPage
-              ref={settingsPageRef}
-              currency={summary?.currency || dashboardSummary?.currency || "INR"}
-            />
           ) : null}
 
           {activePage === "ludo30x-overview" ? (
@@ -507,11 +206,6 @@ function App() {
           ) : null}
         </main>
       </div>
-
-      <GameDetailModal
-        game={selectedGame}
-        onClose={() => setSelectedGame(null)}
-      />
     </div>
   );
 }

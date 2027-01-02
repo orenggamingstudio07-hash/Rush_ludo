@@ -280,13 +280,17 @@ test("Phase 8 Admin Security Hardening: NoSQL injection, size limits, proto-poll
     }
     assert.equal(got429, true);
 
-    // 8. Legacy Rush Ludo endpoints unaffected (/api/v1/rounds/ludo)
-    const legacyRounds = await fetch(`${root}/api/v1/rounds/ludo`);
-    assert.equal(legacyRounds.status, 200);
-    const legacySettings = await fetch(`${root}/api/v1/admin/settings`, {
+    // 8. Legacy traditional Ludo endpoints removed (404 NOT_FOUND), LUDO 30X live stays 200
+    const removedRounds = await fetch(`${root}/api/v1/rounds/ludo`);
+    assert.equal(removedRounds.status, 404);
+    const removedSettings = await fetch(`${root}/api/v1/admin/settings`, {
       headers: { Authorization: "Bearer tok_super" },
     });
-    assert.equal(legacySettings.status, 200);
+    assert.equal(removedSettings.status, 404);
+    const activeLudo30x = await fetch(`${adminBase}/live`, {
+      headers: { Authorization: "Bearer tok_super" },
+    });
+    assert.equal(activeLudo30x.status, 200);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

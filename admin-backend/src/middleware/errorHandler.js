@@ -34,12 +34,6 @@ function errorHandler(error, request, response, next) {
     console.error(error);
   }
 
-  if (request.path === "/api/v1/rounds/ludo/single") {
-    const { renderErrorHtml } = require("../services/roundsService");
-    response.status(status).type("html").send(renderErrorHtml(status, message));
-    return;
-  }
-
   const body = {
     error: {
       code,

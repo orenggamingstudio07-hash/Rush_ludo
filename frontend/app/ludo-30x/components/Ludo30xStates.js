@@ -39,7 +39,7 @@ export function Ludo30xErrorState({
 
 export function Ludo30xDisabledState({
   reason = "LUDO 30X is currently disabled on this server.",
-  onBack = () => {},
+  onRetry = null,
 }) {
   return (
     <section className="l30x-card" role="status" style={{ display: "flex", flexDirection: "column", gap: "0.75rem", padding: "1.4rem 1rem" }}>
@@ -50,11 +50,13 @@ export function Ludo30xDisabledState({
       <p style={{ margin: 0, fontSize: "0.76rem", color: "#9dc5b5" }}>
         Guest / local-coin gameplay activates only when the server table configuration is enabled (`app.ludo30x.enabled=true` / config active).
       </p>
-      <div>
-        <button type="button" className="l30x-secondary-btn" onClick={onBack}>
-          Return to Rush Ludo
-        </button>
-      </div>
+      {onRetry ? (
+        <div>
+          <button type="button" className="l30x-secondary-btn" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

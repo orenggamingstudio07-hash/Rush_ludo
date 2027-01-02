@@ -1,12 +1,3 @@
-const NAV_ITEMS = [
-  { id: "dashboard", label: "Dashboard", icon: "dashboard" },
-  { id: "platforms", label: "Platforms", icon: "platforms" },
-  { id: "profit-loss", label: "Profit & Loss", icon: "profit" },
-  { id: "levels", label: "Levels", icon: "levels" },
-  { id: "tournaments", label: "Tournaments", icon: "tournaments" },
-  { id: "settings", label: "Settings", icon: "settings" },
-];
-
 const LUDO30X_NAV_ITEMS = [
   { id: "ludo30x-overview", label: "30X Overview", icon: "dashboard", roles: ["SUPER_ADMIN", "OPS", "FINANCE", "VIEWER"] },
   { id: "ludo30x-config", label: "30X Config", icon: "settings", roles: ["SUPER_ADMIN", "OPS", "FINANCE", "VIEWER"] },
@@ -119,43 +110,7 @@ export function Sidebar({ activePage, onNavigate, mobileOpen, onClose, admin, on
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-5">
-          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/35">
-            Menu
-          </p>
-          {NAV_ITEMS.map((item) => {
-            const active =
-              activePage === item.id ||
-              (item.id === "tournaments" && activePage === "create-tournament");
-
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  onNavigate(item.id);
-                  onClose();
-                }}
-                className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200 ${
-                  active
-                    ? "bg-[var(--bg-sidebar-active)] text-[var(--text-sidebar-active)] shadow-[inset_3px_0_0_0_#3da876]"
-                    : "text-[var(--text-sidebar)] hover:bg-[var(--bg-sidebar-hover)] hover:text-white"
-                }`}
-              >
-                <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
-                    active
-                      ? "bg-[#3da876]/25 text-[#9ee0b8]"
-                      : "bg-white/5 text-white/55 group-hover:bg-white/10 group-hover:text-white/80"
-                  }`}
-                >
-                  <NavIcon name={item.icon} />
-                </span>
-                {item.label}
-              </button>
-            );
-          })}
-
-          <p className="mb-2 mt-5 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#f5d77a]/75">
+          <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#f5d77a]/75">
             LUDO 30X
           </p>
           {LUDO30X_NAV_ITEMS.filter((item) => !admin?.role || item.roles.includes(admin.role)).map((item) => {

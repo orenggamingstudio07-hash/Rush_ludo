@@ -6,10 +6,10 @@ import com.craft.ludo.identity.ValidateSessionRequest
 import com.craft.ludo.operator.OperationsWalletClient
 import com.craft.ludo.operator.OperatorGatewayClient
 import com.craft.ludo.session.SessionBindingService
+import com.craft.ludo.shared.api.AdminSessionAuth
 import com.craft.ludo.shared.api.DomainException
 import com.craft.ludo.shared.config.AppProperties
 import com.craft.ludo.shared.config.SessionProperties
-import com.craft.ludo.tournament.TournamentAdminAuth
 import com.craft.ludo.wallet.AdminCreditRequest
 import com.craft.ludo.wallet.AdminWalletController
 import com.craft.ludo.wallet.WalletOverviewResponse
@@ -30,9 +30,9 @@ import java.time.ZoneOffset
 
 class Phase1SecurityHardeningTests {
     @Test
-    fun `admin wallet credit endpoint rejects unauthenticated callers via TournamentAdminAuth`() {
+    fun `admin wallet credit endpoint rejects unauthenticated callers via AdminSessionAuth`() {
         val walletService = mock(WalletService::class.java)
-        val adminAuth = mock(TournamentAdminAuth::class.java)
+        val adminAuth = mock(AdminSessionAuth::class.java)
         `when`(adminAuth.requireAdmin("")).thenReturn(
             Mono.error(DomainException(HttpStatus.UNAUTHORIZED, "Admin login required.")),
         )
@@ -53,7 +53,7 @@ class Phase1SecurityHardeningTests {
     @Test
     fun `admin wallet credit endpoint delegates when admin auth succeeds`() {
         val walletService = mock(WalletService::class.java)
-        val adminAuth = mock(TournamentAdminAuth::class.java)
+        val adminAuth = mock(AdminSessionAuth::class.java)
         val request = AdminCreditRequest(userId = "user-1", amount = 500, reason = "test")
         val expected = WalletOverviewResponse(
             userId = "user-1",

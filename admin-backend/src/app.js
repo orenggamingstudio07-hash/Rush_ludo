@@ -4,22 +4,13 @@ const {
   createAdminAuthController,
   createRequireAdminAuth,
 } = require("./controllers/adminAuthController");
-const { createPlatformSettingsController } = require("./controllers/platformSettingsController");
-const { createProfitLossController } = require("./controllers/profitLossController");
-const { createRoundsController } = require("./controllers/roundsController");
 const { createLudo30xAdminController } = require("./controllers/ludo30xAdminController");
 const { createCorsMiddleware } = require("./middleware/cors");
 const { errorHandler, notFoundHandler } = require("./middleware/errorHandler");
 const { healthRouter } = require("./routes/healthRoutes");
 const { createAdminAuthRouter } = require("./routes/adminAuthRoutes");
-const { createPlatformSettingsRouter } = require("./routes/platformSettingsRoutes");
-const { createProfitLossRouter } = require("./routes/profitLossRoutes");
-const { createRoundsRouter } = require("./routes/roundsRoutes");
 const { createLudo30xAdminRouter } = require("./routes/ludo30xAdminRoutes");
 const { AdminAuthService } = require("./services/adminAuthService");
-const { PlatformSettingsService } = require("./services/platformSettingsService");
-const { ProfitLossService } = require("./services/profitLossService");
-const { RoundsService } = require("./services/roundsService");
 const { Ludo30xAuditLogService } = require("./services/ludo30x/ludo30xAuditLogService");
 const { Ludo30xConfigService } = require("./services/ludo30x/ludo30xConfigService");
 const { Ludo30xRoundsService } = require("./services/ludo30x/ludo30xRoundsService");
@@ -29,9 +20,6 @@ const { Ludo30xOpsService } = require("./services/ludo30x/ludo30xOpsService");
 function createApp(database) {
   const app = express();
   const adminAuthService = new AdminAuthService(database);
-  const platformSettingsService = new PlatformSettingsService(database);
-  const roundsService = new RoundsService(database, platformSettingsService);
-  const profitLossService = new ProfitLossService(database, platformSettingsService);
   const ludo30xAuditLogService = new Ludo30xAuditLogService(database);
   const ludo30xConfigService = new Ludo30xConfigService(database, ludo30xAuditLogService);
   const ludo30xRoundsService = new Ludo30xRoundsService(database, ludo30xConfigService);
@@ -45,9 +33,6 @@ function createApp(database) {
     ludo30xConfigService,
     ludo30xAuditLogService,
   );
-  const roundsController = createRoundsController(roundsService);
-  const profitLossController = createProfitLossController(profitLossService);
-  const platformSettingsController = createPlatformSettingsController(platformSettingsService);
   const adminAuthController = createAdminAuthController(adminAuthService);
   const ludo30xAdminController = createLudo30xAdminController({
     configService: ludo30xConfigService,
@@ -106,18 +91,7 @@ function createApp(database) {
   });
 
   app.use("/health", healthRouter);
-  app.use("/api/v1/rounds", createRoundsRouter(roundsController));
   app.use("/api/v1/admin/auth", createAdminAuthRouter(adminAuthController, requireAdminAuth));
-  app.use(
-    "/api/v1/admin/profit-loss",
-    requireAdminAuth,
-    createProfitLossRouter(profitLossController),
-  );
-  app.use(
-    "/api/v1/admin/settings",
-    requireAdminAuth,
-    createPlatformSettingsRouter(platformSettingsController),
-  );
   app.use(
     "/api/v1/admin/ludo-30x",
     requireAdminAuth,
@@ -133,21 +107,6 @@ function createApp(database) {
 async function prepareAdminAuth(database) {
   const adminAuthService = new AdminAuthService(database);
   await adminAuthService.ensureIndexes();
-  try {
-    const matches = database.collection("matches");
-    await Promise.all([
-      matches.createIndex(
-        { status: 1, updatedAt: -1 },
-        { name: "idx_matches_status_updatedAt", background: true },
-      ),
-      matches.createIndex(
-        { roomId: 1 },
-        { name: "idx_matches_roomId", background: true },
-      ),
-    ]);
-  } catch (error) {
-    console.warn("Could not ensure matches indexes on startup:", error.message);
-  }
   const seedResult = await adminAuthService.seedDefaultAdmin();
   if (seedResult.seeded) {
     console.log(`Seeded default admin account ${seedResult.email} into admin_accounts.`);

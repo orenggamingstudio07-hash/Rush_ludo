@@ -112,6 +112,34 @@ export const ROUND_STATUS_LABELS = {
   VOIDED: "Voided",
 };
 
+export const ZONE_NEIGHBORS = {
+  RED: { vertical: "GREEN", verticalArm: "TOP_ARM", horizontal: "BLUE", horizontalArm: "LEFT_ARM", opposite: "YELLOW" },
+  GREEN: { vertical: "RED", verticalArm: "TOP_ARM", horizontal: "YELLOW", horizontalArm: "RIGHT_ARM", opposite: "BLUE" },
+  BLUE: { vertical: "YELLOW", verticalArm: "BOTTOM_ARM", horizontal: "RED", horizontalArm: "LEFT_ARM", opposite: "GREEN" },
+  YELLOW: { vertical: "BLUE", verticalArm: "BOTTOM_ARM", horizontal: "GREEN", horizontalArm: "RIGHT_ARM", opposite: "RED" },
+};
+
+export const OUTCOME_LABELS = {
+  CROWN_30X: "👑 Same Color + 6+6 (30X)",
+  DIRECT_2_0X: "Direct Win (2.0x)",
+  DIRECT_1_1X: "Direct Win (1.1x)",
+  VERT_GREEN_2_0X: "Vertical Arm Win (2.0x)",
+  VERT_GREEN_1_1X: "Vertical Arm Win (1.1x)",
+  VERT_STAR_REFUND: "Gold Star ⭐ (1.0x Back)",
+  VERT_BLANK_LOSS: "Blank Tile (0x)",
+  HORIZ_2_0X: "Side Arm Win (2.0x)",
+  HORIZ_1_1X: "Side Arm Win (1.1x)",
+  HORIZ_0_9X: "Side Arm Return (0.9x)",
+  HORIZ_0_5X: "Side Arm Return (0.5x)",
+  HORIZ_MISS_LOSS: "Side Arm Miss (0x)",
+  OPPOSITE_LOSS: "Opposite Corner (0x)",
+};
+
+export function formatOutcomeLabel(outcomeCode) {
+  if (!outcomeCode) return "";
+  return OUTCOME_LABELS[outcomeCode] ?? String(outcomeCode).replace(/_/g, " ");
+}
+
 export function formatCoins(value) {
   const num = Number(value ?? 0);
   if (!Number.isFinite(num)) {

@@ -1,7 +1,5 @@
 package com.craft.ludo.session
 
-import com.craft.ludo.gameplay.RoomDocument
-import com.craft.ludo.gameplay.MatchDocument
 import com.craft.ludo.provider.ProviderGameSdkClient
 import com.craft.ludo.wallet.IdempotencyKeyDocument
 import com.craft.ludo.wallet.IdempotencyKeyRepository
@@ -134,74 +132,6 @@ class SessionLifecyclePublisher(
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(SessionLifecyclePublisher::class.java)
-    /**
-     * Provider expects table + round to exist before wallet debit / round start.
-     * Best-effort per token; failures are logged but do not block match start.
-     */
-    fun publishMatchLifecycleBeforeStart(
-        matchId: String,
-        roomId: String,
-        roomCode: String,
-        entryFee: Long,
-        sessionTokens: List<String>,
-    ): Mono<Void> {
-        val distinctTokens = sessionTokens.distinct()
-        if (!providerGameSdkClient.isEnabled() || distinctTokens.isEmpty()) {
-            return Mono.empty()
-        }
-
-        val tablePayload = mapOf(
-            "roomId" to roomId,
-            "roomCode" to roomCode,
-        )
-        val roundPayload = mapOf(
-            "entryFee" to entryFee,
-            "roomId" to roomId,
-            "roomCode" to roomCode,
-        )
-
-        val publishFlow = Flux.fromIterable(distinctTokens)
-            .flatMap { token ->
-                publishOnce(
-                    sessionToken = token,
-                    event = SessionGameEvents.TABLE_CREATED,
-                    tableId = roomId,
-                    payload = tablePayload,
-                )
-            }
-            .then(
-                Flux.fromIterable(distinctTokens)
-                    .flatMap { token ->
-                        publishOnce(
-                            sessionToken = token,
-                            event = SessionGameEvents.ROUND_CREATED,
-                            roundId = matchId,
-                            tableId = roomId,
-                            payload = roundPayload,
-                        )
-                    }
-                    .then(),
-            )
-            .timeout(Duration.ofSeconds(2))
-            .onErrorResume { error ->
-                log.warn(
-                    "Timed out or failed publishing pre-start lifecycle events roomId={} matchId={} reason={}",
-                    roomId,
-                    matchId,
-                    error.message ?: error.javaClass.simpleName,
-                )
-                Mono.empty()
-            }
-
-        // Only block debit when the provider wallet SDK requires pre-created table/round events.
-        if (!providerGameSdkClient.hasWalletAccess()) {
-            publishFlow.subscribe({}, {})
-            return Mono.empty()
-        }
-
-        return publishFlow
-    }
-
     fun publishRoundStarted(
         matchId: String,
         entryFee: Long,
@@ -232,19 +162,6 @@ class SessionLifecyclePublisher(
             }
             .then()
             .timeout(Duration.ofSeconds(2), Mono.empty())
-    }
-
-    fun publishRoundFinishedForRoom(room: RoomDocument, match: MatchDocument): Mono<Void> {
-        return publishRoundFinished(
-            matchId = match.id,
-            entryFee = room.entryFee,
-            potAmount = match.potAmount,
-            winnerUserId = match.winnerUserId,
-            winnerDisplayName = match.winnerDisplayName,
-            roomId = room.id,
-            roomCode = room.code,
-            sessionTokens = providerSessionTokens(room),
-        )
     }
 
     fun publishRoundFinished(
@@ -318,12 +235,6 @@ class SessionLifecyclePublisher(
             .then()
             .timeout(Duration.ofSeconds(2), Mono.empty())
     }
-
-    private fun providerSessionTokens(room: RoomDocument): List<String> =
-        room.seats
-            .filter { seat -> !seat.isBot }
-            .mapNotNull { seat -> seat.sessionToken?.trim()?.takeIf { token -> token.isNotEmpty() } }
-            .distinct()
 
     private fun publishOnce(
         sessionToken: String,

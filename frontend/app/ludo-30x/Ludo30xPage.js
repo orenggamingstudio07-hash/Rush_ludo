@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   ensureGuestSession,
+  exitGame,
+  getLaunchCloseUrl,
   isInsufficientBalanceError,
   isSessionExpiredError,
 } from "@/app/lib/server-game";
@@ -23,11 +24,12 @@ import { Ludo30xTableInfo } from "./components/Ludo30xTableInfo";
 import { Ludo30xGameBoard } from "./components/Ludo30xGameBoard";
 import { Ludo30xBettingPanel } from "./components/Ludo30xBettingPanel";
 import { Ludo30xAutoRollPanel } from "./components/Ludo30xAutoRollPanel";
-import { Ludo30xRecentResults } from "./components/Ludo30xRecentResults";
 import { Ludo30xPlayerList } from "./components/Ludo30xPlayerList";
 import { Ludo30xBetHistory } from "./components/Ludo30xBetHistory";
 import { Ludo30xRoundHistory } from "./components/Ludo30xRoundHistory";
 import { Ludo30xResultOverlay } from "./components/Ludo30xResultOverlay";
+import { Ludo30xRulesModal } from "./components/Ludo30xRulesModal";
+import { Ludo30xLiveGuide } from "./components/Ludo30xLiveGuide";
 import {
   Ludo30xDisabledState,
   Ludo30xErrorState,
@@ -39,8 +41,6 @@ const DEFAULT_TABLE_ID = "main";
 const EMPTY_STAKES = { RED: 0, GREEN: 0, BLUE: 0, YELLOW: 0 };
 
 export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
-  const router = useRouter();
-
   const [session, setSession] = useState(null);
   const [config, setConfig] = useState(null);
   const [round, setRound] = useState(null);
@@ -71,11 +71,14 @@ export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
   // Auto Roll & History state
   const [autoRollBusy, setAutoRollBusy] = useState(false);
   const [autoRollFeedback, setAutoRollFeedback] = useState(null);
-  const [activeTab, setActiveTab] = useState("history"); // "history" | "rounds" | "players"
+  const [desktopTab, setDesktopTab] = useState("guide"); // "guide" | "auto" | "history" | "rounds" | "players"
+  const [mobileSheet, setMobileSheet] = useState(null); // null | "auto" | "activity"
+  const [activityTab, setActivityTab] = useState("history"); // "history" | "rounds" | "players"
   const [betHistory, setBetHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState(null);
   const [resultOverlay, setResultOverlay] = useState(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   const sessionRef = useRef(null);
   const roundRef = useRef(null);
@@ -264,6 +267,7 @@ export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
 
         case "round_opened":
           settledBetsBufferRef.current.clear();
+          setResultOverlay(null);
           setBetFeedback(null);
           setCanRetryTimeout(false);
           setYourBets([]);
@@ -533,18 +537,36 @@ export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
     }));
   }, []);
 
-  const handleClearColor = useCallback((color) => {
-    setBetFeedback(null);
-    setCanRetryTimeout(false);
-    setPendingStakes((prev) => ({ ...prev, [color]: 0 }));
-  }, []);
-
   const handleClearSlip = useCallback(() => {
     setBetFeedback(null);
     setCanRetryTimeout(false);
     setPendingStakes(EMPTY_STAKES);
     requestIdRef.current = { roundId: null, signature: "", clientRequestId: null };
   }, []);
+
+  const lastBetStakes = useMemo(() => {
+    const latest = normalizeBetRecord((betHistory ?? [])[0]);
+    if (!latest || !Array.isArray(latest.selections) || latest.selections.length === 0) {
+      return null;
+    }
+    const next = { RED: 0, GREEN: 0, BLUE: 0, YELLOW: 0 };
+    let total = 0;
+    for (const sel of latest.selections) {
+      const stake = Number(sel.stakeCoins ?? 0);
+      if (stake > 0 && next[sel.color] !== undefined) {
+        next[sel.color] += stake;
+        total += stake;
+      }
+    }
+    return total > 0 ? next : null;
+  }, [betHistory]);
+
+  const handleRebet = useCallback(() => {
+    if (!lastBetStakes) return;
+    setBetFeedback(null);
+    setCanRetryTimeout(false);
+    setPendingStakes(lastBetStakes);
+  }, [lastBetStakes]);
 
   const handlePlaceBet = useCallback(async () => {
     const token = sessionRef.current?.sessionToken;
@@ -672,16 +694,21 @@ export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
   }, []);
 
   const handleBack = useCallback(async () => {
-    const token = sessionRef.current?.sessionToken;
-    if (token) {
-      try {
-        await ludo30xApi.leaveTable(token, tableId);
-      } catch {
-        // Navigate home regardless
+    const closeUrl = getLaunchCloseUrl();
+    if (closeUrl) {
+      const token = sessionRef.current?.sessionToken;
+      if (token) {
+        try {
+          await ludo30xApi.leaveTable(token, tableId);
+        } catch {
+          // Exit regardless
+        }
       }
+      exitGame(closeUrl);
+      return;
     }
-    router.push("/");
-  }, [tableId, router]);
+    await initializeGame();
+  }, [tableId, initializeGame]);
 
   return (
     <main className="l30x-viewport">
@@ -691,30 +718,35 @@ export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
           walletBalance={walletBalance}
           muted={muted}
           onToggleMute={handleToggleMute}
+          onOpenRules={() => setRulesOpen(true)}
           onBack={handleBack}
         />
 
         {bootLoading ? (
           <Ludo30xLoadingState />
         ) : disabledReason ? (
-          <Ludo30xDisabledState reason={disabledReason} onBack={handleBack} />
+          <Ludo30xDisabledState reason={disabledReason} onRetry={initializeGame} />
         ) : bootError ? (
           <Ludo30xErrorState
             message={bootError}
             onRetry={initializeGame}
-            onBack={handleBack}
           />
         ) : (
           <>
             <div className="l30x-main-grid">
-              {/* Left Column: Table Status + Board + Recent Results */}
-              <div className="l30x-column">
+              {/* Left Column: Round Status & Recent Strip + Game Board */}
+              <div className="l30x-column l30x-left-col">
                 <Ludo30xTableInfo
-                  tableId={tableId}
                   round={round}
                   activePlayersCount={activePlayersCount}
                   countdownSeconds={countdownSeconds}
                   wsStatus={wsStatus}
+                  recentResults={recentResults}
+                  onOpenActivity={() => {
+                    setActivityTab("rounds");
+                    setDesktopTab("rounds");
+                    setMobileSheet("activity");
+                  }}
                 />
 
                 <Ludo30xGameBoard
@@ -722,6 +754,7 @@ export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
                   selectedZone={selectedZone}
                   pendingStakes={pendingStakes}
                   userPlacedByColor={userPlacedByColor}
+                  yourBets={yourBets}
                   canSelectZones={Boolean(config?.enabled) && round?.status === "BETTING_OPEN"}
                   onSelectZone={(zone) => {
                     setSelectedZone(zone);
@@ -730,20 +763,10 @@ export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
                     }
                   }}
                 />
-
-                <Ludo30xRecentResults results={recentResults} />
               </div>
 
-              {/* Right Column: Wallet + Betting + Auto Roll + History/Players */}
-              <div className="l30x-column">
-                <Ludo30xWalletCard
-                  walletBalance={walletBalance}
-                  feedback={walletFeedback}
-                  minBet={config?.minBet}
-                  maxBetPerColor={config?.maxBetPerColor}
-                  maxTotalBetPerRound={config?.maxTotalBetPerRound}
-                />
-
+              {/* Right Column: Quick Bet Dock + Desktop Inline Panel (Auto Roll / Bets / Rounds / Players) */}
+              <div className="l30x-column l30x-right-col">
                 <Ludo30xBettingPanel
                   config={config}
                   round={round}
@@ -755,68 +778,101 @@ export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
                   validation={validation}
                   placingBet={placingBet}
                   canRetryTimeout={canRetryTimeout}
+                  canRebet={Boolean(lastBetStakes)}
                   betFeedback={betFeedback}
+                  autoRollActive={autoRoll?.status === "ACTIVE"}
+                  autoRollRemaining={autoRoll?.remainingRounds ?? 0}
+                  betHistoryCount={betHistory.length}
                   onSelectZone={setSelectedZone}
                   onSelectChip={setSelectedChip}
                   onAddStakeToColor={handleAddStakeToColor}
-                  onClearColor={handleClearColor}
                   onClearSlip={handleClearSlip}
+                  onRebet={handleRebet}
                   onPlaceBet={handlePlaceBet}
+                  onOpenAutoRoll={() => setMobileSheet("auto")}
+                  onOpenActivity={() => setMobileSheet("activity")}
                 />
 
-                <Ludo30xAutoRollPanel
-                  autoRoll={autoRoll}
-                  pendingValidation={validation}
-                  tableEnabled={Boolean(config?.enabled)}
-                  busy={autoRollBusy}
-                  feedback={autoRollFeedback}
-                  onStartAutoRoll={handleStartAutoRoll}
-                  onStopAutoRoll={handleStopAutoRoll}
-                />
-
-                <section className="l30x-card" aria-label="Activity Tabs" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-                  <div className="l30x-tabs" role="tablist">
+                {/* Desktop Single-Screen Compact Side Tabs (Hidden on mobile where bottom drawer buttons are used) */}
+                <section className="l30x-card l30x-desktop-dock" aria-label="Paytable, Auto Roll and History">
+                  <div className="l30x-tabs l30x-tabs-5" role="tablist">
                     <button
                       type="button"
                       role="tab"
-                      aria-selected={activeTab === "history"}
-                      className={`l30x-tab-btn ${activeTab === "history" ? "is-active" : ""}`.trim()}
-                      onClick={() => setActiveTab("history")}
+                      aria-selected={desktopTab === "guide"}
+                      className={`l30x-tab-btn ${desktopTab === "guide" ? "is-active" : ""}`.trim()}
+                      onClick={() => setDesktopTab("guide")}
                     >
-                      My Bets ({betHistory.length})
+                      📖 Guide
                     </button>
                     <button
                       type="button"
                       role="tab"
-                      aria-selected={activeTab === "rounds"}
-                      className={`l30x-tab-btn ${activeTab === "rounds" ? "is-active" : ""}`.trim()}
-                      onClick={() => setActiveTab("rounds")}
+                      aria-selected={desktopTab === "auto"}
+                      className={`l30x-tab-btn ${desktopTab === "auto" ? "is-active" : ""}`.trim()}
+                      onClick={() => setDesktopTab("auto")}
                     >
-                      Rounds ({recentResults.length})
+                      ⚡ Auto{autoRoll?.status === "ACTIVE" ? ` (${autoRoll.remainingRounds})` : ""}
                     </button>
                     <button
                       type="button"
                       role="tab"
-                      aria-selected={activeTab === "players"}
-                      className={`l30x-tab-btn ${activeTab === "players" ? "is-active" : ""}`.trim()}
-                      onClick={() => setActiveTab("players")}
+                      aria-selected={desktopTab === "history"}
+                      className={`l30x-tab-btn ${desktopTab === "history" ? "is-active" : ""}`.trim()}
+                      onClick={() => setDesktopTab("history")}
+                    >
+                      Bets ({betHistory.length})
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={desktopTab === "rounds"}
+                      className={`l30x-tab-btn ${desktopTab === "rounds" ? "is-active" : ""}`.trim()}
+                      onClick={() => setDesktopTab("rounds")}
+                    >
+                      Rounds
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={desktopTab === "players"}
+                      className={`l30x-tab-btn ${desktopTab === "players" ? "is-active" : ""}`.trim()}
+                      onClick={() => setDesktopTab("players")}
                     >
                       Players ({activePlayersCount})
                     </button>
                   </div>
 
-                  {activeTab === "history" ? (
-                    <Ludo30xBetHistory
-                      items={betHistory}
-                      loading={historyLoading}
-                      error={historyError}
-                      onRetry={() => loadBetHistory()}
-                    />
-                  ) : activeTab === "rounds" ? (
-                    <Ludo30xRoundHistory results={recentResults} />
-                  ) : (
-                    <Ludo30xPlayerList players={players} currentUserId={session?.userId} />
-                  )}
+                  <div className="l30x-desktop-scroll">
+                    {desktopTab === "guide" ? (
+                      <Ludo30xLiveGuide
+                        selectedZone={selectedZone}
+                        sampleStake={Number(pendingStakes?.[selectedZone] || 0) || selectedChip}
+                      />
+                    ) : desktopTab === "auto" ? (
+                      <Ludo30xAutoRollPanel
+                        autoRoll={autoRoll}
+                        pendingValidation={validation}
+                        tableEnabled={Boolean(config?.enabled)}
+                        busy={autoRollBusy}
+                        feedback={autoRollFeedback}
+                        embedded
+                        onStartAutoRoll={handleStartAutoRoll}
+                        onStopAutoRoll={handleStopAutoRoll}
+                      />
+                    ) : desktopTab === "history" ? (
+                      <Ludo30xBetHistory
+                        items={betHistory}
+                        loading={historyLoading}
+                        error={historyError}
+                        onRetry={() => loadBetHistory()}
+                      />
+                    ) : desktopTab === "rounds" ? (
+                      <Ludo30xRoundHistory results={recentResults} />
+                    ) : (
+                      <Ludo30xPlayerList players={players} currentUserId={session?.userId} />
+                    )}
+                  </div>
                 </section>
               </div>
             </div>
@@ -824,9 +880,129 @@ export function Ludo30xPage({ tableId = DEFAULT_TABLE_ID }) {
         )}
       </div>
 
+      {/* Mobile Drawer: Auto Roll */}
+      {mobileSheet === "auto" ? (
+        <div
+          className="l30x-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Auto Roll Drawer"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileSheet(null);
+          }}
+        >
+          <div className="l30x-modal-card l30x-rules-modal">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 className="l30x-card-title" style={{ fontSize: "0.95rem" }}>Auto Roll</h2>
+              <button
+                type="button"
+                className="l30x-secondary-btn"
+                style={{ minHeight: "36px", padding: "0 0.7rem" }}
+                onClick={() => setMobileSheet(null)}
+              >
+                ✕ Close
+              </button>
+            </div>
+            <Ludo30xAutoRollPanel
+              autoRoll={autoRoll}
+              pendingValidation={validation}
+              tableEnabled={Boolean(config?.enabled)}
+              busy={autoRollBusy}
+              feedback={autoRollFeedback}
+              embedded
+              onStartAutoRoll={handleStartAutoRoll}
+              onStopAutoRoll={handleStopAutoRoll}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      {/* Mobile Drawer: Wallet, Bets, Rounds & Players */}
+      {mobileSheet === "activity" ? (
+        <div
+          className="l30x-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bets, Rounds & Players Drawer"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMobileSheet(null);
+          }}
+        >
+          <div className="l30x-modal-card l30x-rules-modal">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 className="l30x-card-title" style={{ fontSize: "0.95rem" }}>Wallet &amp; Activity</h2>
+              <button
+                type="button"
+                className="l30x-secondary-btn"
+                style={{ minHeight: "36px", padding: "0 0.7rem" }}
+                onClick={() => setMobileSheet(null)}
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            <Ludo30xWalletCard
+              walletBalance={walletBalance}
+              feedback={walletFeedback}
+              minBet={config?.minBet}
+              maxBetPerColor={config?.maxBetPerColor}
+              maxTotalBetPerRound={config?.maxTotalBetPerRound}
+            />
+
+            <div className="l30x-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activityTab === "history"}
+                className={`l30x-tab-btn ${activityTab === "history" ? "is-active" : ""}`.trim()}
+                onClick={() => setActivityTab("history")}
+              >
+                My Bets ({betHistory.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activityTab === "rounds"}
+                className={`l30x-tab-btn ${activityTab === "rounds" ? "is-active" : ""}`.trim()}
+                onClick={() => setActivityTab("rounds")}
+              >
+                Rounds ({recentResults.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activityTab === "players"}
+                className={`l30x-tab-btn ${activityTab === "players" ? "is-active" : ""}`.trim()}
+                onClick={() => setActivityTab("players")}
+              >
+                Players ({activePlayersCount})
+              </button>
+            </div>
+
+            {activityTab === "history" ? (
+              <Ludo30xBetHistory
+                items={betHistory}
+                loading={historyLoading}
+                error={historyError}
+                onRetry={() => loadBetHistory()}
+              />
+            ) : activityTab === "rounds" ? (
+              <Ludo30xRoundHistory results={recentResults} />
+            ) : (
+              <Ludo30xPlayerList players={players} currentUserId={session?.userId} />
+            )}
+          </div>
+        </div>
+      ) : null}
+
       <Ludo30xResultOverlay
         resultData={resultOverlay}
         onClose={() => setResultOverlay(null)}
+      />
+
+      <Ludo30xRulesModal
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
       />
     </main>
   );

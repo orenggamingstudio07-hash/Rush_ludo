@@ -1,5 +1,3 @@
-@import "./classic-board.css";
-
 :root {
   --desktop-frame-width: 420px;
   --screen-content-max-width: 32rem;
